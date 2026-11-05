@@ -86,4 +86,4 @@ sudo iptables -I DOCKER-USER -s "$SUBNET" -j TERRILDB-EGRESS
 - Retour arrière : le script remet l'image précédente si le démarrage échoue, mais ne défait pas les migrations déjà
   passées. Une migration doit donc rester compatible avec la version précédente du code (ajouter avant de retirer).
 - Les sessions sont dans un volume : un déploiement ne déconnecte personne.
-- Inscription : `APP_REGISTRATION=first_only` (dans `app.env`) ; les autres comptes arrivent par invitation.
+- Inscription : `APP_REGISTRATION=first_only` (dans `app.env`) ; les autres comptes arrivent par invitation. `APP_REGISTRATION=approval` ouvre le formulaire à tous, mais chaque compte reste en attente jusqu'à ce qu'un administrateur l'accepte (page « Demandes de compte »).

@@ -6,6 +6,7 @@ namespace App\Tests\Entity;
 
 use App\Crypto\KdfParameters;
 use App\Crypto\KeyDerivation;
+use App\Entity\AccountStatus;
 use App\Entity\Exception\InvalidUserException;
 use App\Entity\Role;
 use App\Entity\User;
@@ -44,6 +45,23 @@ final class UserTest extends TestCase
         self::assertFalse($member->isAdmin());
         self::assertSame(Role::Admin, $admin->getRole());
         self::assertTrue($admin->isAdmin());
+    }
+
+    public function testAnAccountIsActiveUnlessCreatedPending(): void
+    {
+        self::assertSame(AccountStatus::Active, $this->user()->getStatus());
+        self::assertFalse($this->user()->isPending());
+    }
+
+    public function testAPendingAccountBecomesActiveWhenApproved(): void
+    {
+        $user = new User('alice@example.test', 'alice', self::HASH, $this->kdf(), new \DateTimeImmutable('2026-10-29T12:00:00Z'), Role::Member, AccountStatus::Pending);
+
+        self::assertTrue($user->isPending());
+        $user->approve();
+
+        self::assertFalse($user->isPending());
+        self::assertSame(AccountStatus::Active, $user->getStatus());
     }
 
     public function testEmailAndUsernameAreNormalizedToLowercase(): void

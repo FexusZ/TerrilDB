@@ -42,6 +42,12 @@ export function describeEvent(entry: AuditEntry): string {
       return entry.outcome === 'success' ? 'Codes de récupération régénérés' : 'Régénération des codes de récupération refusée'
     case 'recovery.used':
       return 'Code de récupération utilisé'
+    case 'account.requested':
+      return 'Demande de compte déposée'
+    case 'account.approved':
+      return 'Demande de compte acceptée'
+    case 'account.rejected':
+      return 'Demande de compte refusée'
     case 'connection.created':
       return `Connexion${quoted(details)} créée`
     case 'connection.updated':

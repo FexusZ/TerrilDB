@@ -10,6 +10,9 @@ namespace App\Audit;
 enum AuditAction: string
 {
     case AccountRegistered = 'account.registered';
+    case AccountRequested = 'account.requested';
+    case AccountApproved = 'account.approved';
+    case AccountRejected = 'account.rejected';
     case LoginSuccess = 'login.success';
     case LoginFailure = 'login.failure';
     case LoginThrottled = 'login.throttled';

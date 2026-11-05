@@ -12,6 +12,7 @@ use App\Http\Json\TooManyAttemptsException;
 use App\Http\Web\Security\LoginThrottle;
 use App\Invitation\InvitationService;
 use App\Repository\UserRepository;
+use App\Security\Exception\AccountPendingException;
 use App\Security\Exception\InvalidSecondFactorException;
 use App\Security\Exception\LoginFailedException;
 use App\Security\Exception\SecondFactorRequiredException;
@@ -35,6 +36,7 @@ final readonly class AccountController
         private AuditLog $audit,
         private UserRepository $users,
         private RateLimiterFactoryInterface $loginNoticeLimiter,
+        private RateLimiterFactoryInterface $registrationRequestLimiter,
     ) {
     }
 
@@ -52,12 +54,27 @@ final readonly class AccountController
             $user = $this->invitations->register($invitation, $email, $username, $password);
         } elseif ($this->registration->isOpen()) {
             $user = $this->registrar->register($email, $username, $password);
+        } elseif ($this->registration->needsApproval()) {
+            return $this->requestAccount($request, $email, $username, $password);
         } else {
             return new JsonResponse(['error' => 'registration_closed'], Response::HTTP_FORBIDDEN);
         }
         $this->audit->record($this->session->auditContext($user), AuditAction::AccountRegistered, subject: $user->getId(), details: ['invited' => null !== $invitation]);
 
         return new JsonResponse(['user' => UserPresenter::present($user)], Response::HTTP_CREATED);
+    }
+
+    private function requestAccount(Request $request, string $email, string $username, #[\SensitiveParameter] string $password): JsonResponse
+    {
+        $limit = $this->registrationRequestLimiter->create($request->getClientIp() ?? 'unknown')->consume();
+        if (!$limit->isAccepted()) {
+            throw new TooManyAttemptsException(max(1, $limit->getRetryAfter()->getTimestamp() - time()));
+        }
+
+        $user = $this->registrar->requestAccess($email, $username, $password);
+        $this->audit->record($this->session->auditContext($user), AuditAction::AccountRequested, subject: $user->getId());
+
+        return new JsonResponse(['status' => 'pending'], Response::HTTP_ACCEPTED);
     }
 
     #[Route('/web/login', methods: ['POST'])]
@@ -84,7 +101,11 @@ final readonly class AccountController
         } catch (LoginFailedException $failure) {
             // Demander le code n'est pas un échec : c'est l'étape suivante de la connexion.
             if (!$failure instanceof SecondFactorRequiredException) {
-                $reason = $failure instanceof InvalidSecondFactorException ? 'invalid_second_factor' : 'invalid_credentials';
+                $reason = match (true) {
+                    $failure instanceof InvalidSecondFactorException => 'invalid_second_factor',
+                    $failure instanceof AccountPendingException => 'account_pending',
+                    default => 'invalid_credentials',
+                };
                 $this->audit->record($this->session->auditContext($this->users->findByLogin($login)), AuditAction::LoginFailure, AuditOutcome::Failed, details: ['reason' => $reason]);
             }
 

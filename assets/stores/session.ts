@@ -39,8 +39,11 @@ export const useSessionStore = defineStore('session', () => {
     return { recoveryCodeUsed: result.recoveryCodeUsed }
   }
 
-  async function register(email: string, username: string, password: string, invitation?: string): Promise<void> {
-    await api('POST', '/web/register', invitation === undefined ? { email, username, password } : { email, username, password, invitation })
+  /** « pending » : le compte est demandé mais attend la décision d'un administrateur, aucune session ne peut s'ouvrir. */
+  async function register(email: string, username: string, password: string, invitation?: string): Promise<'created' | 'pending'> {
+    const result = await api<{ status?: string } | undefined>('POST', '/web/register', invitation === undefined ? { email, username, password } : { email, username, password, invitation })
+
+    return result?.status === 'pending' ? 'pending' : 'created'
   }
 
   async function logout(): Promise<void> {

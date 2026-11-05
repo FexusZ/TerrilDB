@@ -131,7 +131,7 @@ lire son identifiant. Une session perd sa reconnaissance quand le hash du mot de
 Protections : en-tête `X-TerrilDB-Request: 1` obligatoire sur toute requête non sûre (CSRF), plafond de tentatives
 (`LoginThrottle` : 30/15 min par adresse, 8/15 min par compte ; aussi sur les actions qui vérifient le mot de passe),
 erreurs du domaine traduites en codes stables par `ErrorMapper` (jamais le message du moteur d'une cible injoignable).
-Inscription : `APP_REGISTRATION=first_only` (défaut, seulement le premier compte) ou `open`.
+Inscription : `APP_REGISTRATION=first_only` (défaut, seulement le premier compte), `open`, ou `approval` (demande sans invitation, compte « en attente » sans aucune session tant qu'un administrateur ne l'a pas accepté : `AccountRequestService`, `/web/account-requests`, 5 demandes par heure et par adresse ; connexion d'un compte en attente = 403 `account_pending` seulement APRÈS un mot de passe correct, donc rien ne révèle l'existence d'un compte ; un refus supprime le compte ; une invitation valide donne toujours un accès immédiat ; pas d'e-mail à l'administrateur).
 Tests fonctionnels : `tests/Integration/Web/WebApiTestCase` (conteneur redémarré à chaque requête, écritures annulées par DAMA).
 
 ## API REST à jetons (src/ApiToken, src/Http/Api, docs/api.md)

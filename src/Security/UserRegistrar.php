@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Security;
 
 use App\Crypto\KeyDerivation;
+use App\Entity\AccountStatus;
 use App\Entity\Role;
 use App\Entity\User;
 use App\Repository\UserRepository;
@@ -36,15 +37,31 @@ final readonly class UserRegistrar
 
     public function register(string $email, string $username, #[\SensitiveParameter] string $password): User
     {
+        return $this->create($email, $username, $password, pending: false);
+    }
+
+    /**
+     * Demande de compte sans invitation : le compte existe mais reste « en attente » jusqu'à la décision d'un
+     * administrateur. Le tout premier compte d'une installation n'attend personne et en devient l'administrateur.
+     */
+    public function requestAccess(string $email, string $username, #[\SensitiveParameter] string $password): User
+    {
+        return $this->create($email, $username, $password, pending: true);
+    }
+
+    private function create(string $email, string $username, #[\SensitiveParameter] string $password, bool $pending): User
+    {
         $this->policy->assertAcceptable($password);
 
+        $first = 0 === $this->users->count([]);
         $user = new User(
             $email,
             $username,
             $this->hasher->hash($password),
             $this->derivation->newParameters(),
             \DateTimeImmutable::createFromInterface($this->clock->now()),
-            0 === $this->users->count([]) ? Role::Admin : Role::Member,
+            $first ? Role::Admin : Role::Member,
+            $pending && !$first ? AccountStatus::Pending : AccountStatus::Active,
         );
 
         try {

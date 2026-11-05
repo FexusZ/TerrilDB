@@ -38,6 +38,8 @@ export function messageFor(error: unknown): string {
       return 'Le mot de passe doit contenir au moins 12 caractères.'
     case 'account_exists':
       return 'Un compte existe déjà avec cet e-mail ou ce nom d’utilisateur.'
+    case 'account_pending':
+      return 'Votre demande de compte est en cours de validation : un administrateur doit l’accepter avant que vous puissiez vous connecter.'
     case 'registration_closed':
       return 'Les inscriptions sont fermées : il faut une invitation.'
     case 'invalid_invitation':

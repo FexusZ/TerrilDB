@@ -1,0 +1,116 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { ApiError, api } from '../api/client'
+import type { AccountRequestInfo } from '../api/types'
+import { useSessionStore } from '../stores/session'
+import AccountRequestsView from './AccountRequestsView.vue'
+
+vi.mock('../api/client', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/client')>()), api: vi.fn() }))
+
+const mocked = vi.mocked(api)
+const bob: AccountRequestInfo = { id: 'r1', username: 'bob', email: 'bob@exemple.test', createdAt: '2026-11-01T10:00:00+00:00' }
+const carol: AccountRequestInfo = { id: 'r2', username: 'carol', email: 'carol@exemple.test', createdAt: '2026-11-02T10:00:00+00:00' }
+const admin = { id: '1', username: 'alice', email: 'a@exemple.test', role: 'admin' as const, recoveryPhrase: false, totpEnabled: false, recoveryCodesLeft: 0, createdAt: '2026-10-01T10:00:00+00:00' }
+
+async function mountView(list: AccountRequestInfo[] | ApiError = [bob, carol]) {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  useSessionStore().user = admin
+  if (list instanceof ApiError) {
+    mocked.mockRejectedValueOnce(list)
+  } else {
+    mocked.mockResolvedValueOnce({ requests: list })
+  }
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: ['connections', 'security', 'login', 'account-requests'].map((name) => ({ path: `/${name}`, name, component: { template: '<p />' } })),
+  })
+  await router.push('/account-requests')
+  const wrapper = mount(AccountRequestsView, { global: { plugins: [pinia, router] }, attachTo: document.body })
+  await flushPromises()
+
+  return wrapper
+}
+
+describe('AccountRequestsView', () => {
+  beforeEach(() => mocked.mockReset())
+
+  it('lists the pending requests with who asked and when', async () => {
+    const wrapper = await mountView()
+
+    expect(mocked).toHaveBeenCalledWith('GET', '/web/account-requests')
+    const rows = wrapper.findAll('li.request')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]?.text()).toContain('bob')
+    expect(rows[0]?.text()).toContain('bob@exemple.test')
+    expect(rows[0]?.text()).toMatch(/2026/)
+    wrapper.unmount()
+  })
+
+  it('says when nobody is waiting', async () => {
+    const wrapper = await mountView([])
+
+    expect(wrapper.text()).toContain('Aucune demande')
+    wrapper.unmount()
+  })
+
+  it('accepts a request and removes it from the list', async () => {
+    const wrapper = await mountView()
+    mocked.mockResolvedValueOnce(undefined)
+
+    await wrapper.get('li.request button.approve').trigger('click')
+    await flushPromises()
+
+    expect(mocked).toHaveBeenLastCalledWith('POST', '/web/account-requests/r1/approve')
+    const rows = wrapper.findAll('li.request')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]?.text()).toContain('carol')
+    wrapper.unmount()
+  })
+
+  it('asks before refusing, then refuses', async () => {
+    const wrapper = await mountView()
+
+    await wrapper.get('li.request button.reject').trigger('click')
+    expect(wrapper.get('[role="dialog"]').text()).toContain('bob')
+    mocked.mockResolvedValueOnce(undefined)
+    await wrapper.get('button.confirm').trigger('click')
+    await flushPromises()
+
+    expect(mocked).toHaveBeenLastCalledWith('POST', '/web/account-requests/r1/reject')
+    expect(wrapper.findAll('li.request')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('keeps the request when the refusal is cancelled', async () => {
+    const wrapper = await mountView()
+
+    await wrapper.get('li.request button.reject').trigger('click')
+    await wrapper.get('button.cancel').trigger('click')
+
+    expect(wrapper.findAll('li.request')).toHaveLength(2)
+    expect(mocked).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it('shows why the list could not be loaded', async () => {
+    const wrapper = await mountView(new ApiError(403, 'forbidden'))
+
+    expect(wrapper.get('[role="alert"]').text()).toContain('administrateur')
+    wrapper.unmount()
+  })
+
+  it('shows an error when a decision fails and keeps the request', async () => {
+    const wrapper = await mountView()
+    mocked.mockRejectedValueOnce(new ApiError(404, 'not_found'))
+
+    await wrapper.get('li.request button.approve').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+    expect(wrapper.findAll('li.request')).toHaveLength(2)
+    wrapper.unmount()
+  })
+})

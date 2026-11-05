@@ -255,6 +255,13 @@ export interface SchemaDiagram {
   relations: DiagramRelation[]
 }
 
+export interface AccountRequestInfo {
+  id: string
+  username: string
+  email: string
+  createdAt: string
+}
+
 export interface InvitationInfo {
   id: string
   note: string

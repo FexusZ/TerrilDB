@@ -24,6 +24,11 @@ framework:
             policy: fixed_window
             limit: 1
             interval: '1 minute'
+        # Demandes de compte sans invitation (mode « approval ») : 5 par heure et par adresse
+        registration_request:
+            policy: sliding_window
+            limit: 5
+            interval: '1 hour'
         # API : échecs d'authentification par adresse, et budget de requêtes par jeton
         api_failures:
             policy: sliding_window

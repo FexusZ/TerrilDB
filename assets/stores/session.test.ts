@@ -138,6 +138,15 @@ describe('session store', () => {
     expect(session.user?.recoveryCodesLeft).toBe(10)
   })
 
+  it('tells a created account from a request that waits for an administrator', async () => {
+    const session = useSessionStore()
+    mocked.mockResolvedValueOnce({ user: { id: '1' } })
+    expect(await session.register('a@exemple.test', 'alice', 'a long enough password')).toBe('created')
+
+    mocked.mockResolvedValueOnce({ status: 'pending' })
+    expect(await session.register('m@exemple.test', 'marie', 'a long enough password')).toBe('pending')
+  })
+
   it('registers with an invitation when one is given, and without otherwise', async () => {
     mocked.mockResolvedValue({ user: alice })
     const session = useSessionStore()

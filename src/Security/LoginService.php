@@ -9,6 +9,7 @@ use App\Crypto\KeyDerivation;
 use App\Crypto\SecretCipher;
 use App\Entity\User;
 use App\Repository\UserRepository;
+use App\Security\Exception\AccountPendingException;
 use App\Security\Exception\InvalidCredentialsException;
 use App\Security\Exception\InvalidSecondFactorException;
 use App\Security\Exception\SecondFactorRequiredException;
@@ -53,6 +54,10 @@ final readonly class LoginService
 
         if (!$this->hasher->verify($user->getPasswordHash(), $password)) {
             throw InvalidCredentialsException::create();
+        }
+
+        if ($user->isPending()) {
+            throw AccountPendingException::create();
         }
 
         if ($user->isTotpEnabled() && '' === trim($secondFactor ?? '')) {

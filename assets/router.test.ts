@@ -76,6 +76,8 @@ describe('router guard', () => {
     expect(router.currentRoute.value.name).toBe('diagram')
     await router.push('/security/invitations')
     expect(router.currentRoute.value.name).toBe('invitations')
+    await router.push('/security/requests')
+    expect(router.currentRoute.value.name).toBe('account-requests')
     await router.push('/connections/abc/edit')
     expect(router.currentRoute.value.name).toBe('connection-edit')
     await router.push('/connections/new')

@@ -68,6 +68,9 @@ final class User
     #[ORM\Column(length: 10, enumType: Role::class, options: ['default' => 'member'])]
     private Role $role;
 
+    #[ORM\Column(length: 10, enumType: AccountStatus::class, options: ['default' => 'active'])]
+    private AccountStatus $status;
+
     // Verrou optimiste : deux écritures concurrentes sur le même compte ne s'écrasent pas en silence
     // (notamment pour qu'un code TOTP présenté deux fois en même temps ne passe qu'une fois).
     #[ORM\Version]
@@ -81,8 +84,10 @@ final class User
         KdfParameters $kdfParameters,
         \DateTimeImmutable $createdAt,
         Role $role = Role::Member,
+        AccountStatus $status = AccountStatus::Active,
     ) {
         $this->role = $role;
+        $this->status = $status;
         $this->id = Uuid::v7();
         $this->email = self::normalizeEmail($email);
         $this->username = self::normalizeUsername($username);
@@ -164,6 +169,21 @@ final class User
     public function isAdmin(): bool
     {
         return Role::Admin === $this->role;
+    }
+
+    public function getStatus(): AccountStatus
+    {
+        return $this->status;
+    }
+
+    public function isPending(): bool
+    {
+        return AccountStatus::Pending === $this->status;
+    }
+
+    public function approve(): void
+    {
+        $this->status = AccountStatus::Active;
     }
 
     /**

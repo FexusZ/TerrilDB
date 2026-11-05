@@ -19,6 +19,7 @@ const password = ref('')
 const confirmation = ref('')
 const error = ref<string | null>(null)
 const busy = ref(false)
+const pending = ref(false)
 
 async function submit(): Promise<void> {
   error.value = null
@@ -28,7 +29,10 @@ async function submit(): Promise<void> {
   }
   busy.value = true
   try {
-    await session.register(email.value, username.value, password.value, invitation)
+    if ((await session.register(email.value, username.value, password.value, invitation)) === 'pending') {
+      pending.value = true
+      return
+    }
     await session.login(username.value, password.value)
     await router.push({ name: 'connections' })
   } catch (failure) {
@@ -41,7 +45,14 @@ async function submit(): Promise<void> {
 
 <template>
   <AuthLayout headline="Un compte, une clé." text="Votre mot de passe sert deux fois : à vous reconnaître, et à fabriquer la clé qui chiffre vos accès. Choisissez-le long, et gardez-le." facts="12 CARACTÈRES AU MINIMUM">
-    <form @submit.prevent="submit">
+    <div v-if="pending" class="pending">
+      <div class="title">
+        <h1>Demande enregistrée</h1>
+        <p role="status">Votre demande est en cours de validation. Un administrateur doit l’accepter avant que vous puissiez vous connecter ; vous pouvez revenir plus tard avec le même mot de passe.</p>
+      </div>
+      <p class="alt"><RouterLink :to="{ name: 'login' }">Aller à la connexion</RouterLink></p>
+    </div>
+    <form v-else @submit.prevent="submit">
       <div class="title">
         <h1>Créer un compte</h1>
         <p v-if="invitation">Vous avez reçu une invitation : choisissez vos identifiants.</p>
