@@ -16,6 +16,7 @@ enum AuditAction: string
     case AccountDeleted = 'account.deleted';
     case AccountRetried = 'account.retried';
     case AccountBlocked = 'account.blocked';
+    case AccountRetryIgnored = 'account.retry_ignored';
     case LoginSuccess = 'login.success';
     case LoginFailure = 'login.failure';
     case LoginThrottled = 'login.throttled';

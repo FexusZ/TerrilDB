@@ -85,8 +85,11 @@ final readonly class AccountController
             throw new TooManyAttemptsException(max(1, $limit->getRetryAfter()->getTimestamp() - time()));
         }
 
-        ['user' => $user, 'retry' => $retry] = $this->intake->submit($email, $username, $password, $request->getClientIp());
-        $this->audit->record($this->session->auditContext($user), $retry ? AuditAction::AccountRetried : AuditAction::AccountRequested, subject: $user->getId());
+        ['user' => $user, 'retry' => $retry, 'ignored' => $ignored] = $this->intake->submit($email, $username, $password, $request->getClientIp());
+        // Une redemande ignorée n'alerte personne ; une seule mention par minute et par compte dans le journal.
+        if (!$ignored || $this->loginNoticeLimiter->create('retry-ignored:'.$user->getId()->toRfc4122())->consume()->isAccepted()) {
+            $this->audit->record($this->session->auditContext($user), $ignored ? AuditAction::AccountRetryIgnored : ($retry ? AuditAction::AccountRetried : AuditAction::AccountRequested), $ignored ? AuditOutcome::Refused : AuditOutcome::Success, subject: $user->getId());
+        }
 
         return new JsonResponse(['status' => 'pending'], Response::HTTP_ACCEPTED);
     }

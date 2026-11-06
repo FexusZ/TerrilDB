@@ -134,7 +134,7 @@ async function remove(): Promise<void> {
             <p class="meta">{{ request.email }} · demandé le {{ formatDate(request.createdAt) }}</p>
             <p v-if="request.note" class="note">Note : {{ request.note }}</p>
             <p v-if="request.reattempts > 0" class="retry" :class="{ unseen: request.reattemptUnseen }">
-              A redemandé {{ request.reattempts }} fois après le refus{{ request.reattemptUnseen ? ' (non lu)' : '' }}.
+              A redemandé {{ request.reattempts }} fois après le refus{{ request.reattemptUnseen ? ' (non lu)' : '' }}.{{ request.reattemptsCapped ? ' Limite atteinte : les nouvelles tentatives sont ignorées.' : '' }}
             </p>
           </div>
           <div class="row">

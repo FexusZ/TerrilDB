@@ -430,4 +430,63 @@ final class AccountRequestsWebTest extends WebApiTestCase
         self::assertSame([$bob], $byAction['account.approved']);
         self::assertSame([$dave], $byAction['account.rejected']);
     }
+
+    private function setReattempts(string $id, int $count): void
+    {
+        $entityManager = self::getContainer()->get(EntityManagerInterface::class);
+        self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
+        $entityManager->getConnection()->executeStatement('UPDATE app_user SET reattempts = :count WHERE id = :id', ['count' => $count, 'id' => $id]);
+    }
+
+    public function testTheFifthRetryStillCountsAndNotifies(): void
+    {
+        $id = $this->adminWithRequest();
+        $this->call('POST', '/web/account-requests/'.$id.'/reject');
+        $this->setReattempts($id, 4);
+        $this->call('POST', '/web/logout');
+
+        $this->request('bob');
+
+        self::assertSame(202, $this->statusCode());
+        $this->login('alice');
+        $row = $this->row('bob');
+        self::assertSame(5, $row['reattempts']);
+        self::assertTrue($row['reattemptUnseen']);
+        self::assertTrue($row['reattemptsCapped']);
+    }
+
+    public function testAfterFiveRetriesFurtherOnesAreIgnoredSilently(): void
+    {
+        $id = $this->adminWithRequest();
+        $this->call('POST', '/web/account-requests/'.$id.'/reject');
+        $this->setReattempts($id, 5);
+        $this->call('POST', '/web/account-requests/'.$id.'/dismiss');
+        $this->call('POST', '/web/logout');
+
+        $body = $this->request('bob');
+
+        self::assertSame(202, $this->statusCode());
+        self::assertSame(['status' => 'pending'], $body);
+        $this->login('alice');
+        $row = $this->row('bob');
+        self::assertSame(5, $row['reattempts']);
+        self::assertFalse($row['reattemptUnseen']);
+        self::assertSame(0, $this->counts()['total']);
+    }
+
+    public function testDeletingTheRefusedRequestGivesAFreshStart(): void
+    {
+        $id = $this->adminWithRequest();
+        $this->call('POST', '/web/account-requests/'.$id.'/reject');
+        $this->setReattempts($id, 5);
+        $this->call('DELETE', '/web/account-requests/'.$id);
+        $this->call('POST', '/web/logout');
+
+        $this->request('bob');
+
+        $this->login('alice');
+        $row = $this->row('bob');
+        self::assertSame('pending', $row['status']);
+        self::assertSame(0, $row['reattempts']);
+    }
 }

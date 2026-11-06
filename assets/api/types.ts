@@ -264,6 +264,8 @@ export interface AccountRequestInfo {
   note: string | null
   reattempts: number
   reattemptUnseen: boolean
+  /** Cinq redemandes atteintes : les suivantes sont ignorées. */
+  reattemptsCapped: boolean
 }
 
 /** Ce que la cloche d'un administrateur compte : nouvelles demandes, et redemandes de comptes refusés. */

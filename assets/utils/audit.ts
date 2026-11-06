@@ -52,6 +52,8 @@ export function describeEvent(entry: AuditEntry): string {
       return 'Demande de compte supprimée'
     case 'account.retried':
       return 'Nouvelle demande après un refus'
+    case 'account.retry_ignored':
+      return 'Redemande ignorée (limite de redemandes atteinte)'
     case 'account.blocked':
       return 'Demande de compte bloquée (trop de refus depuis cette adresse)'
     case 'connection.created':

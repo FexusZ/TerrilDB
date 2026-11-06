@@ -25,6 +25,8 @@ use Symfony\Component\Uid\Uuid;
 final class User
 {
     public const MAX_NOTE = 500;
+    /** Au-delà, les redemandes d'un compte refusé sont ignorées (plus d'alerte). */
+    public const MAX_REATTEMPTS = 5;
     private const ARGON2ID_PREFIX = '$argon2id$';
     private const EMAIL_PATTERN = '/^[^@\s]+@[^@\s]+\.[^@\s]+$/D';
     private const EMAIL_MAX_LENGTH = 254;
@@ -239,6 +241,11 @@ final class User
     {
         ++$this->reattempts;
         $this->reattemptUnseen = true;
+    }
+
+    public function hasReachedReattemptLimit(): bool
+    {
+        return $this->reattempts >= self::MAX_REATTEMPTS;
     }
 
     public function dismissReattempts(): void

@@ -42,6 +42,7 @@ final readonly class AccountRequestsController
                 'note' => $user->getDecisionNote(),
                 'reattempts' => $user->getReattempts(),
                 'reattemptUnseen' => $user->hasUnseenReattempt(),
+                'reattemptsCapped' => $user->hasReachedReattemptLimit(),
             ],
             $this->requests->requests($this->session->user()),
         )]);

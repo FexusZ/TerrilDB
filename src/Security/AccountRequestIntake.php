@@ -11,7 +11,7 @@ use App\Security\Exception\RegistrationBlockedException;
 /**
  * Dépôt d'une demande de compte sans invitation. Trois issues, toutes répondues pareil au demandeur (« en attente ») pour
  * qu'il ne sache pas si son identité est déjà connue : une demande nouvelle ; la redemande d'un compte déjà refusé (aucun
- * compte n'est créé, les administrateurs reçoivent une alerte d'un autre type) ; ou, avant tout, le blocage d'une adresse
+ * compte n'est créé, les administrateurs reçoivent une alerte d'un autre type, jusqu'à {@see User::MAX_REATTEMPTS} fois : la suite est ignorée) ; ou, avant tout, le blocage d'une adresse
  * dont {@see self::BLOCK_AFTER} demandes ont déjà été refusées. L'adresse n'est gardée que sous forme d'empreinte HMAC.
  */
 final readonly class AccountRequestIntake
@@ -47,17 +47,22 @@ final readonly class AccountRequestIntake
     }
 
     /**
-     * @return array{user: User, retry: bool}
+     * `retry` : la redemande d'un compte refusé ; `ignored` : elle dépasse le plafond de {@see User::MAX_REATTEMPTS} et ne produit rien.
+     *
+     * @return array{user: User, retry: bool, ignored: bool}
      */
     public function submit(string $email, string $username, #[\SensitiveParameter] string $password, ?string $address): array
     {
         $refused = $this->users->findRejectedByIdentity($email, $username);
+        if (null !== $refused && $refused->hasReachedReattemptLimit()) {
+            return ['user' => $refused, 'retry' => true, 'ignored' => true];
+        }
         if (null !== $refused) {
             $refused->recordReattempt();
             $this->users->save($refused);
             $this->mailer->retryAfterRefusal($this->users->administratorEmails(), $refused->getUsername());
 
-            return ['user' => $refused, 'retry' => true];
+            return ['user' => $refused, 'retry' => true, 'ignored' => false];
         }
 
         $user = $this->registrar->requestAccess($email, $username, $password, $this->origin($address));
@@ -65,6 +70,6 @@ final readonly class AccountRequestIntake
             $this->mailer->newRequest($this->users->administratorEmails(), $user->getUsername());
         }
 
-        return ['user' => $user, 'retry' => false];
+        return ['user' => $user, 'retry' => false, 'ignored' => false];
     }
 }

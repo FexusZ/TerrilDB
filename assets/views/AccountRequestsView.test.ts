@@ -10,9 +10,9 @@ import AccountRequestsView from './AccountRequestsView.vue'
 vi.mock('../api/client', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/client')>()), api: vi.fn() }))
 
 const mocked = vi.mocked(api)
-const bob: AccountRequestInfo = { id: 'r1', username: 'bob', email: 'bob@exemple.test', createdAt: '2026-11-01T10:00:00+00:00', status: 'pending', note: null, reattempts: 0, reattemptUnseen: false }
-const carol: AccountRequestInfo = { id: 'r2', username: 'carol', email: 'carol@exemple.test', createdAt: '2026-11-02T10:00:00+00:00', status: 'pending', note: null, reattempts: 0, reattemptUnseen: false }
-const dave: AccountRequestInfo = { id: 'r3', username: 'dave', email: 'dave@exemple.test', createdAt: '2026-11-03T10:00:00+00:00', status: 'rejected', note: 'Inconnu de l’équipe', reattempts: 2, reattemptUnseen: true }
+const bob: AccountRequestInfo = { id: 'r1', username: 'bob', email: 'bob@exemple.test', createdAt: '2026-11-01T10:00:00+00:00', status: 'pending', note: null, reattempts: 0, reattemptUnseen: false, reattemptsCapped: false }
+const carol: AccountRequestInfo = { id: 'r2', username: 'carol', email: 'carol@exemple.test', createdAt: '2026-11-02T10:00:00+00:00', status: 'pending', note: null, reattempts: 0, reattemptUnseen: false, reattemptsCapped: false }
+const dave: AccountRequestInfo = { id: 'r3', username: 'dave', email: 'dave@exemple.test', createdAt: '2026-11-03T10:00:00+00:00', status: 'rejected', note: 'Inconnu de l’équipe', reattempts: 2, reattemptUnseen: true, reattemptsCapped: false }
 const admin = { id: '1', username: 'alice', email: 'a@exemple.test', role: 'admin' as const, recoveryPhrase: false, totpEnabled: false, recoveryCodesLeft: 0, createdAt: '2026-10-01T10:00:00+00:00' }
 
 async function mountView(list: AccountRequestInfo[] | ApiError = [bob, carol]) {
@@ -192,6 +192,22 @@ describe('AccountRequestsView', () => {
 
     expect(wrapper.find('[role="alert"]').exists()).toBe(true)
     expect(wrapper.findAll('li.request')).toHaveLength(2)
+    wrapper.unmount()
+  })
+
+  it('says when a refused person has used up their retries', async () => {
+    const wrapper = await mountView([{ ...dave, reattempts: 5, reattemptUnseen: false, reattemptsCapped: true }])
+
+    const retry = wrapper.get('li.request .retry')
+    expect(retry.text()).toContain('5')
+    expect(retry.text()).toContain('ignorées')
+    wrapper.unmount()
+  })
+
+  it('does not mention a limit before it is reached', async () => {
+    const wrapper = await mountView([dave])
+
+    expect(wrapper.get('li.request .retry').text()).not.toContain('ignorées')
     wrapper.unmount()
   })
 })
