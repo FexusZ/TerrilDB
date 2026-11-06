@@ -242,7 +242,7 @@ describe('AccountRequestsView', () => {
   it('does not count unconfirmed requests in the bell', async () => {
     const wrapper = await mountView([bob, erin])
 
-    expect(useSessionStore().requestCounts.pending).toBe(1)
+    expect(useSessionStore().requestCounts?.pending).toBe(1)
     wrapper.unmount()
   })
 
