@@ -18,8 +18,26 @@ use Symfony\Component\Uid\Uuid;
  */
 final readonly class AccountRequestService
 {
-    public function __construct(private UserRepository $users)
+    public function __construct(
+        private UserRepository $users,
+        private EmailVerification $verification,
+        private AccountRequestMailer $mailer,
+    ) {
+    }
+
+    /**
+     * Le lien reçu par le demandeur : sa demande rejoint la cloche et les administrateurs en sont prévenus.
+     *
+     * @throws Exception\InvalidEmailVerificationException
+     */
+    public function confirmEmail(#[\SensitiveParameter] string $token): User
     {
+        $user = $this->verification->confirm($token);
+        if ($user->isPending()) {
+            $this->mailer->newRequest($this->users->administratorEmails(), $user->getUsername());
+        }
+
+        return $user;
     }
 
     /**

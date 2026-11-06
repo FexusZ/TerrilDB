@@ -23,6 +23,31 @@ final readonly class AccountRequestMailer
     ) {
     }
 
+    public function isEnabled(): bool
+    {
+        return '' !== $this->from && '' !== $this->publicUrl;
+    }
+
+    /**
+     * Au demandeur : confirmer que l'adresse saisie est bien la sienne. Un échec d'envoi n'annule pas la demande.
+     */
+    public function verification(string $to, string $username, #[\SensitiveParameter] string $token): void
+    {
+        if (!$this->isEnabled()) {
+            return;
+        }
+
+        try {
+            $this->mailer->send((new Email())->from($this->from)->to(new Address(trim($to)))->subject('Confirmez votre adresse e-mail pour TerrilDB')->text(\sprintf(
+                "Bonjour %s,\n\nVotre demande de compte a bien été reçue. Confirmez que cette adresse est la vôtre :\n%s\n\nLe lien ne sert qu'une fois et expire dans 24 heures. Un administrateur étudiera ensuite votre demande.\n\nSi vous n'êtes pas à l'origine de cette demande, ignorez ce message.\n",
+                $username,
+                rtrim($this->publicUrl, '/').'/app/verify-email?token='.$token,
+            )));
+        } catch (TransportExceptionInterface|\InvalidArgumentException) {
+            // La demande reste enregistrée : l'administrateur peut la traiter sans la confirmation.
+        }
+    }
+
     /**
      * @param list<string> $administrators
      */

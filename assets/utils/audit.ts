@@ -48,6 +48,8 @@ export function describeEvent(entry: AuditEntry): string {
       return 'Demande de compte acceptée'
     case 'account.rejected':
       return 'Demande de compte refusée'
+    case 'account.email_verified':
+      return 'Adresse e-mail d’une demande confirmée'
     case 'account.deleted':
       return 'Demande de compte supprimée'
     case 'account.retried':

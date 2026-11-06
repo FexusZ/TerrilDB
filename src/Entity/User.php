@@ -89,6 +89,13 @@ final class User
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
     private bool $reattemptUnseen = false;
 
+    // Confirmation de l'adresse e-mail d'une demande : empreinte du lien envoyé (jamais le lien) et sa limite. Absente = rien à confirmer.
+    #[ORM\Column(length: 64, nullable: true)]
+    private ?string $emailVerificationHash = null;
+
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $emailVerificationExpiresAt = null;
+
     // Verrou optimiste : deux écritures concurrentes sur le même compte ne s'écrasent pas en silence
     // (notamment pour qu'un code TOTP présenté deux fois en même temps ne passe qu'une fois).
     #[ORM\Version]
@@ -219,6 +226,34 @@ final class User
         $this->status = AccountStatus::Rejected;
         $this->decisionNote = '' === $note ? null : $note;
         $this->reattemptUnseen = false;
+    }
+
+    public function awaitEmailVerification(string $fingerprint, \DateTimeImmutable $expiresAt): void
+    {
+        $this->emailVerificationHash = $fingerprint;
+        $this->emailVerificationExpiresAt = $expiresAt->setTimezone(new \DateTimeZone('UTC'));
+    }
+
+    public function isAwaitingEmailVerification(): bool
+    {
+        return null !== $this->emailVerificationHash;
+    }
+
+    /**
+     * Vrai (une seule fois) si l'empreinte correspond et que le lien n'a pas expiré.
+     */
+    public function confirmEmail(string $fingerprint, \DateTimeImmutable $now): bool
+    {
+        if (null === $this->emailVerificationHash
+            || null === $this->emailVerificationExpiresAt
+            || !hash_equals($this->emailVerificationHash, $fingerprint)
+            || $now > $this->emailVerificationExpiresAt) {
+            return false;
+        }
+        $this->emailVerificationHash = null;
+        $this->emailVerificationExpiresAt = null;
+
+        return true;
     }
 
     public function getDecisionNote(): ?string

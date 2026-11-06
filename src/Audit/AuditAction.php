@@ -14,6 +14,7 @@ enum AuditAction: string
     case AccountApproved = 'account.approved';
     case AccountRejected = 'account.rejected';
     case AccountDeleted = 'account.deleted';
+    case AccountEmailVerified = 'account.email_verified';
     case AccountRetried = 'account.retried';
     case AccountBlocked = 'account.blocked';
     case AccountRetryIgnored = 'account.retry_ignored';

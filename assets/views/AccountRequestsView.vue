@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { api } from '../api/client'
 import { messageFor } from '../api/errors'
 import type { AccountRequestInfo } from '../api/types'
@@ -19,10 +19,18 @@ const busy = ref<string | null>(null)
 const toReject = ref<AccountRequestInfo | null>(null)
 const toDelete = ref<AccountRequestInfo | null>(null)
 const note = ref('')
+const tab = ref<'verified' | 'unverified'>('verified')
+const verified = computed(() => items.value.filter((item) => item.emailVerified))
+const unverified = computed(() => items.value.filter((item) => !item.emailVerified))
+const shown = computed(() => (tab.value === 'verified' ? verified.value : unverified.value))
+const tabs = computed(() => [
+  { id: 'verified' as const, label: `Adresse validée (${String(verified.value.length)})` },
+  { id: 'unverified' as const, label: `Adresse non validée (${String(unverified.value.length)})` },
+])
 
 /** La cloche suit la liste affichée : pas besoin de la relire après chaque décision. */
 function syncCounts(): void {
-  const pending = items.value.filter((item) => item.status === 'pending').length
+  const pending = items.value.filter((item) => item.status === 'pending' && item.emailVerified).length
   const reattempts = items.value.filter((item) => item.status === 'rejected' && item.reattemptUnseen).length
   session.requestCounts = { pending, reattempts, total: pending + reattempts }
 }
@@ -122,14 +130,23 @@ async function remove(): Promise<void> {
 
     <p v-if="error" class="error" role="alert">{{ error }}</p>
 
+    <div class="tabs" role="tablist" aria-label="Adresse e-mail des demandes">
+      <button v-for="item in tabs" :key="item.id" type="button" role="tab" :aria-selected="tab === item.id" :class="{ on: tab === item.id }" @click="tab = item.id">{{ item.label }}</button>
+    </div>
+    <p v-if="tab === 'unverified'" class="hint">
+      Ces personnes n’ont pas encore suivi le lien envoyé à l’adresse saisie : rien ne prouve qu’elle leur appartient. Elles ne sonnent pas la cloche tant qu’elles ne l’ont pas fait ; vous pouvez
+      tout de même décider. Sans courrier configuré sur ce serveur, aucune confirmation n’est demandée.
+    </p>
+
     <section class="panel">
-      <p v-if="loaded && items.length === 0 && !error" class="empty">Aucune demande en attente.</p>
+      <p v-if="loaded && shown.length === 0 && !error" class="empty">Aucune demande dans cet onglet.</p>
       <ul v-else>
-        <li v-for="request in items" :key="request.id" class="request">
+        <li v-for="request in shown" :key="request.id" class="request">
           <div>
             <p class="name">
               {{ request.username }}
               <span class="state" :class="request.status">{{ request.status === 'pending' ? 'En attente' : 'Refusée' }}</span>
+              <span v-if="!request.emailVerified" class="state unverified">adresse non confirmée</span>
             </p>
             <p class="meta">{{ request.email }} · demandé le {{ formatDate(request.createdAt) }}</p>
             <p v-if="request.note" class="note">Note : {{ request.note }}</p>
@@ -186,7 +203,12 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
 .state { margin-left: 8px; padding: 1px 8px; border-radius: 10px; font-size: 11px; font-weight: 500; border: 1px solid var(--line); color: var(--mut); }
 .state.pending { color: var(--acc); border-color: var(--acc-line); background: var(--acc-bg); }
+.state.unverified { color: var(--mut); }
 .state.rejected { color: var(--bad); border-color: var(--bad-line); background: var(--bad-bg); }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+.tabs button { padding: 8px 14px; background: none; border: none; border-bottom: 2px solid transparent; color: var(--mut); font: inherit; cursor: pointer; }
+.tabs button.on { color: var(--fg); border-bottom-color: var(--acc); }
+.hint { font-size: 13px; color: var(--mut); }
 .note, .retry { font-size: 13px; color: var(--mut); }
 .retry.unseen { color: var(--bad); font-weight: 500; }
 .note-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--mut); }

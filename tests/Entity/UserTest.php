@@ -326,4 +326,23 @@ final class UserTest extends TestCase
 
         self::assertFalse($user->hasRecovery());
     }
+
+    public function testAnEmailAddressAwaitingVerificationIsConfirmedByTheMatchingFingerprintBeforeItExpires(): void
+    {
+        $user = $this->user();
+        $user->awaitEmailVerification(str_repeat('a', 64), new \DateTimeImmutable('2026-10-30T12:00:00Z'));
+
+        self::assertTrue($user->isAwaitingEmailVerification());
+        self::assertFalse($user->confirmEmail(str_repeat('b', 64), new \DateTimeImmutable('2026-10-29T13:00:00Z')));
+        self::assertFalse($user->confirmEmail(str_repeat('a', 64), new \DateTimeImmutable('2026-10-30T12:00:01Z')));
+        self::assertTrue($user->isAwaitingEmailVerification());
+        self::assertTrue($user->confirmEmail(str_repeat('a', 64), new \DateTimeImmutable('2026-10-29T13:00:00Z')));
+        self::assertFalse($user->isAwaitingEmailVerification());
+        self::assertFalse($user->confirmEmail(str_repeat('a', 64), new \DateTimeImmutable('2026-10-29T13:00:00Z')));
+    }
+
+    public function testAnAccountThatNeverAskedForVerificationIsNotAwaitingOne(): void
+    {
+        self::assertFalse($this->user()->isAwaitingEmailVerification());
+    }
 }

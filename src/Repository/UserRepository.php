@@ -55,7 +55,8 @@ final class UserRepository extends ServiceEntityRepository
 
     public function countPending(): int
     {
-        return $this->count(['status' => AccountStatus::Pending]);
+        // Une demande dont l'adresse attend encore sa confirmation ne sonne pas la cloche.
+        return $this->count(['status' => AccountStatus::Pending, 'emailVerificationHash' => null]);
     }
 
     public function countUnseenReattempts(): int

@@ -261,6 +261,8 @@ export interface AccountRequestInfo {
   email: string
   createdAt: string
   status: 'pending' | 'rejected'
+  /** Faux tant que le lien envoyé à l'adresse saisie n'a pas été suivi (toujours vrai sans courrier configuré). */
+  emailVerified: boolean
   note: string | null
   reattempts: number
   reattemptUnseen: boolean

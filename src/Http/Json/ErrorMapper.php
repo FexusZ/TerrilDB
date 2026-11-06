@@ -37,6 +37,7 @@ use App\Security\Exception\AccountAlreadyExistsException;
 use App\Security\Exception\AccountPendingException;
 use App\Security\Exception\AccountRequestNotFoundException;
 use App\Security\Exception\InvalidCredentialsException;
+use App\Security\Exception\InvalidEmailVerificationException;
 use App\Security\Exception\InvalidRecoveryException;
 use App\Security\Exception\InvalidSecondFactorException;
 use App\Security\Exception\PasswordPolicyException;
@@ -58,6 +59,7 @@ final class ErrorMapper
             $error instanceof InvalidCredentialsException => new ErrorResponse(401, 'invalid_credentials'),
             $error instanceof SecondFactorRequiredException => new ErrorResponse(401, 'second_factor_required'),
             $error instanceof AccountPendingException => new ErrorResponse(403, 'account_pending'),
+            $error instanceof InvalidEmailVerificationException => new ErrorResponse(422, 'invalid_verification'),
             $error instanceof RegistrationBlockedException => new ErrorResponse(403, 'registration_blocked'),
             $error instanceof InvalidSecondFactorException => new ErrorResponse(401, 'invalid_second_factor'),
             $error instanceof LockedException, $error instanceof CryptoException => new ErrorResponse(401, 'locked'),

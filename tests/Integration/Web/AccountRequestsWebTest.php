@@ -489,4 +489,99 @@ final class AccountRequestsWebTest extends WebApiTestCase
         self::assertSame('pending', $row['status']);
         self::assertSame(0, $row['reattempts']);
     }
+
+    private function unverifiedRequest(string $name = 'bob'): string
+    {
+        $this->request($name);
+        $users = self::getContainer()->get(\App\Repository\UserRepository::class);
+        self::assertInstanceOf(\App\Repository\UserRepository::class, $users);
+        $user = $users->findByLogin($name);
+        self::assertNotNull($user);
+        $verification = self::getContainer()->get(\App\Security\EmailVerification::class);
+        self::assertInstanceOf(\App\Security\EmailVerification::class, $verification);
+
+        return $verification->issue($user);
+    }
+
+    public function testARequestWhoseAddressIsNotConfirmedIsListedAsSuchAndLeavesTheBellAlone(): void
+    {
+        $this->seedUser('alice');
+        $this->unverifiedRequest('bob');
+        $this->request('carol');
+        $this->login('alice');
+
+        self::assertFalse($this->row('bob')['emailVerified']);
+        self::assertTrue($this->row('carol')['emailVerified']);
+        self::assertSame(1, $this->counts()['pending']);
+    }
+
+    public function testFollowingTheLinkConfirmsTheAddressAndTheRequestJoinsTheBell(): void
+    {
+        $this->seedUser('alice');
+        $token = $this->unverifiedRequest('bob');
+
+        $body = $this->call('POST', '/web/verify-email', ['token' => $token]);
+
+        self::assertSame(200, $this->statusCode());
+        self::assertSame(['status' => 'verified'], $body);
+        $this->login('alice');
+        self::assertTrue($this->row('bob')['emailVerified']);
+        self::assertSame(1, $this->counts()['pending']);
+    }
+
+    public function testABadLinkIsRefusedWithoutSayingWhy(): void
+    {
+        $body = $this->call('POST', '/web/verify-email', ['token' => 'ver_'.str_repeat('0', 32).'_'.str_repeat('A', 43)]);
+
+        self::assertSame(422, $this->statusCode());
+        self::assertSame('invalid_verification', $body['error']);
+    }
+
+    public function testAnAdministratorMayStillDecideOnAnUnconfirmedRequest(): void
+    {
+        $this->seedUser('alice');
+        $this->unverifiedRequest('bob');
+        $this->login('alice');
+
+        $this->call('POST', '/web/account-requests/'.$this->idOfRequest('bob').'/approve');
+
+        self::assertSame(204, $this->statusCode());
+    }
+
+    public function testWithMailConfiguredANewRequestWaitsForItsAddressToBeConfirmed(): void
+    {
+        $original = [];
+        foreach (['TERRILDB_MAIL_FROM' => 'terrildb@example.test', 'TERRILDB_PUBLIC_URL' => 'https://db.example.test', 'MAILER_DSN' => 'null://null'] as $name => $value) {
+            $original[$name] = $_SERVER[$name] ?? null;
+            $_SERVER[$name] = $_ENV[$name] = $value;
+        }
+
+        try {
+            $this->seedUser('alice');
+            $this->request('bob');
+            self::assertSame(202, $this->statusCode());
+            $this->login('alice');
+
+            self::assertFalse($this->row('bob')['emailVerified']);
+            self::assertSame(0, $this->counts()['total']);
+        } finally {
+            foreach ($original as $name => $value) {
+                if (null === $value) {
+                    unset($_SERVER[$name], $_ENV[$name]);
+                } else {
+                    $_SERVER[$name] = $_ENV[$name] = $value;
+                }
+            }
+        }
+    }
+
+    public function testWithoutMailNoConfirmationStepExists(): void
+    {
+        $this->seedUser('alice');
+        $this->request('bob');
+        $this->login('alice');
+
+        self::assertTrue($this->row('bob')['emailVerified']);
+        self::assertSame(1, $this->counts()['pending']);
+    }
 }

@@ -10,9 +10,10 @@ import AccountRequestsView from './AccountRequestsView.vue'
 vi.mock('../api/client', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/client')>()), api: vi.fn() }))
 
 const mocked = vi.mocked(api)
-const bob: AccountRequestInfo = { id: 'r1', username: 'bob', email: 'bob@exemple.test', createdAt: '2026-11-01T10:00:00+00:00', status: 'pending', note: null, reattempts: 0, reattemptUnseen: false, reattemptsCapped: false }
-const carol: AccountRequestInfo = { id: 'r2', username: 'carol', email: 'carol@exemple.test', createdAt: '2026-11-02T10:00:00+00:00', status: 'pending', note: null, reattempts: 0, reattemptUnseen: false, reattemptsCapped: false }
-const dave: AccountRequestInfo = { id: 'r3', username: 'dave', email: 'dave@exemple.test', createdAt: '2026-11-03T10:00:00+00:00', status: 'rejected', note: 'Inconnu de l’équipe', reattempts: 2, reattemptUnseen: true, reattemptsCapped: false }
+const bob: AccountRequestInfo = { id: 'r1', username: 'bob', email: 'bob@exemple.test', createdAt: '2026-11-01T10:00:00+00:00', status: 'pending', note: null, reattempts: 0, reattemptUnseen: false, reattemptsCapped: false, emailVerified: true }
+const carol: AccountRequestInfo = { id: 'r2', username: 'carol', email: 'carol@exemple.test', createdAt: '2026-11-02T10:00:00+00:00', status: 'pending', note: null, reattempts: 0, reattemptUnseen: false, reattemptsCapped: false, emailVerified: true }
+const dave: AccountRequestInfo = { id: 'r3', username: 'dave', email: 'dave@exemple.test', createdAt: '2026-11-03T10:00:00+00:00', status: 'rejected', note: 'Inconnu de l’équipe', reattempts: 2, reattemptUnseen: true, reattemptsCapped: false, emailVerified: true }
+const erin: AccountRequestInfo = { ...bob, id: 'r4', username: 'erin', email: 'erin@exemple.test', emailVerified: false }
 const admin = { id: '1', username: 'alice', email: 'a@exemple.test', role: 'admin' as const, recoveryPhrase: false, totpEnabled: false, recoveryCodesLeft: 0, createdAt: '2026-10-01T10:00:00+00:00' }
 
 async function mountView(list: AccountRequestInfo[] | ApiError = [bob, carol]) {
@@ -208,6 +209,52 @@ describe('AccountRequestsView', () => {
     const wrapper = await mountView([dave])
 
     expect(wrapper.get('li.request .retry').text()).not.toContain('ignorées')
+    wrapper.unmount()
+  })
+
+  it('keeps requests whose address is not confirmed in their own tab, next to the confirmed ones', async () => {
+    const wrapper = await mountView([bob, erin])
+
+    const tabs = wrapper.findAll('[role="tab"]')
+    expect(tabs.map((tab) => tab.text())).toEqual(['Adresse validée (1)', 'Adresse non validée (1)'])
+    expect(tabs[0]?.attributes('aria-selected')).toBe('true')
+    expect(wrapper.findAll('li.request').map((row) => row.text())).toEqual([expect.stringContaining('bob')])
+
+    await tabs[1]?.trigger('click')
+
+    expect(tabs[1]?.attributes('aria-selected')).toBe('true')
+    const rows = wrapper.findAll('li.request')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]?.text()).toContain('erin')
+    expect(rows[0]?.text()).toContain('adresse non confirmée')
+    wrapper.unmount()
+  })
+
+  it('says which tab is empty', async () => {
+    const wrapper = await mountView([bob])
+
+    await wrapper.findAll('[role="tab"]')[1]?.trigger('click')
+
+    expect(wrapper.text()).toContain('Aucune demande')
+    wrapper.unmount()
+  })
+
+  it('does not count unconfirmed requests in the bell', async () => {
+    const wrapper = await mountView([bob, erin])
+
+    expect(useSessionStore().requestCounts.pending).toBe(1)
+    wrapper.unmount()
+  })
+
+  it('still lets an administrator decide on an unconfirmed request', async () => {
+    const wrapper = await mountView([erin])
+    await wrapper.findAll('[role="tab"]')[1]?.trigger('click')
+    mocked.mockResolvedValueOnce(undefined)
+
+    await wrapper.get('li.request button.approve').trigger('click')
+    await flushPromises()
+
+    expect(mocked).toHaveBeenLastCalledWith('POST', '/web/account-requests/r4/approve')
     wrapper.unmount()
   })
 })

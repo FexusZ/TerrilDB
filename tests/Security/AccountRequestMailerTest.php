@@ -79,4 +79,18 @@ final class AccountRequestMailerTest extends TestCase
 
         self::assertSame(['ok@example.test'], array_map(static fn ($a): string => $a->getAddress(), $this->sentTo($transport)->getBcc()));
     }
+
+    public function testTheRequesterReceivesAVerificationLinkBuiltFromThePublicAddress(): void
+    {
+        $transport = new RecordingMailer();
+        $mailer = $this->mailer($transport);
+
+        $mailer->verification('bob@example.test', 'bob', 'ver_abc');
+
+        $mail = $this->sentTo($transport);
+        self::assertSame(['bob@example.test'], array_map(static fn ($a): string => $a->getAddress(), $mail->getTo()));
+        self::assertStringContainsString('https://db.example.test/app/verify-email?token=ver_abc', (string) $mail->getTextBody());
+        self::assertTrue($mailer->isEnabled());
+        self::assertFalse($this->mailer(new RecordingMailer(), from: '')->isEnabled());
+    }
 }

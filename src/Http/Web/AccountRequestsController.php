@@ -39,6 +39,7 @@ final readonly class AccountRequestsController
                 'email' => $user->getEmail(),
                 'createdAt' => $user->getCreatedAt()->format(\DATE_ATOM),
                 'status' => $user->getStatus()->value,
+                'emailVerified' => !$user->isAwaitingEmailVerification(),
                 'note' => $user->getDecisionNote(),
                 'reattempts' => $user->getReattempts(),
                 'reattemptUnseen' => $user->hasUnseenReattempt(),
@@ -46,6 +47,15 @@ final readonly class AccountRequestsController
             ],
             $this->requests->requests($this->session->user()),
         )]);
+    }
+
+    #[Route('/web/verify-email', methods: ['POST'])]
+    public function verifyEmail(Request $request): JsonResponse
+    {
+        $user = $this->requests->confirmEmail(JsonInput::fromRequest($request)->string('token'));
+        $this->audit->record($this->session->auditContext($user), AuditAction::AccountEmailVerified, subject: $user->getId());
+
+        return new JsonResponse(['status' => 'verified']);
     }
 
     #[Route('/web/account-requests/count', methods: ['GET'])]

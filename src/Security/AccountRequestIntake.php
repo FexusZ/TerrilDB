@@ -22,6 +22,7 @@ final readonly class AccountRequestIntake
         private UserRegistrar $registrar,
         private UserRepository $users,
         private AccountRequestMailer $mailer,
+        private EmailVerification $verification,
         private string $secret,
     ) {
     }
@@ -67,7 +68,13 @@ final readonly class AccountRequestIntake
 
         $user = $this->registrar->requestAccess($email, $username, $password, $this->origin($address));
         if ($user->isPending()) {
-            $this->mailer->newRequest($this->users->administratorEmails(), $user->getUsername());
+            if ($this->mailer->isEnabled()) {
+                // Les administrateurs ne sont prévenus qu'une fois l'adresse confirmée (voir AccountRequestService::confirmEmail).
+                $this->mailer->verification($user->getEmail(), $user->getUsername(), $this->verification->issue($user));
+            } else {
+                // Sans courrier, il n'y a rien à confirmer : la demande est tout de suite à traiter.
+                $this->mailer->newRequest($this->users->administratorEmails(), $user->getUsername());
+            }
         }
 
         return ['user' => $user, 'retry' => false, 'ignored' => false];
