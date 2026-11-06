@@ -76,6 +76,29 @@ sudo iptables -I DOCKER-USER -s "$SUBNET" -j TERRILDB-EGRESS
 - Après la pose, vérifier depuis le conteneur qu'une adresse non listée est bien injoignable (`docker compose -f compose.prod.yaml exec app php -r 'var_dump(@fsockopen("1.1.1.1", 443, $e, $m, 3));'` doit rendre `false`) et qu'une base listée l'est toujours, avant de fermer la session.
 - Ces règles ne sont pas testées par l'intégration continue : à valider sur votre machine.
 
+## Proxy inverse et adresse du visiteur (à vérifier sur toute autre installation)
+
+L'application ne voit pas les visiteurs directement : elle est derrière un proxy (le nginx de l'hôte). Sans réglage, toutes les
+requêtes semblent venir de l'adresse du proxy. Or plusieurs protections reposent sur l'adresse du visiteur
+(`Request::getClientIp()`) : plafond de tentatives de connexion, plafond et **blocage après cinq refus** des demandes de compte,
+plafond des requêtes de l'API, adresse écrite dans le journal d'audit. Mal réglé, une seule personne peut épuiser le plafond de
+tous, ou cinq refus bloquent tout le monde.
+
+Deux réglages vont ensemble, les deux sont nécessaires :
+
+1. **Le proxy transmet l'adresse réelle** : `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` (et `X-Forwarded-Proto`),
+   comme dans `docker/prod/nginx.conf.template`.
+2. **L'application fait confiance à ce proxy, et à lui seul** : `SYMFONY_TRUSTED_PROXIES` (ici `private_ranges` dans
+   `compose.prod.yaml`). Trop large (par exemple `0.0.0.0/0`), n'importe quel visiteur peut écrire `X-Forwarded-For` et choisir son
+   adresse, donc contourner les plafonds et le blocage. Absent, on retombe sur le cas « tout le monde a la même adresse ».
+
+Le port de l'application ne doit être joignable que par le proxy (ici `127.0.0.1:8090`) : sinon l'en-tête peut être forgé sans
+passer par lui. Un autre hébergeur (équilibreur de charge, CDN, second proxy) change l'adresse du proxy de confiance : revoir ce
+réglage avant la mise en service.
+
+Contrôle rapide après une installation : se connecter avec un mauvais mot de passe puis lire l'événement `login.failure` dans
+« Activité » : l'adresse doit être la vôtre, pas celle du proxy.
+
 ## Exploitation
 
 - Journaux : `docker compose -f compose.prod.yaml logs app` avec `TERRILDB_DEPLOY_DIR` et `TERRILDB_DOMAIN` exportés
