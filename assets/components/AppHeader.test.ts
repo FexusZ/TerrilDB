@@ -11,11 +11,12 @@ beforeEach(() => {
   localStorage.clear()
 })
 
-function mountHeader() {
+function mountHeader(role: 'admin' | 'member' = 'admin', counts: { pending: number; reattempts: number; total: number } | null = null) {
   const pinia = createPinia()
   setActivePinia(pinia)
-  useSessionStore().user = { id: '1', username: 'alice', email: 'a@exemple.test', role: 'admin', recoveryPhrase: false, totpEnabled: false, recoveryCodesLeft: 0, createdAt: '2026-11-01T10:00:00+00:00' }
-  const router = createRouter({ history: createMemoryHistory(), routes: ['connections', 'security', 'login'].map((name) => ({ path: `/${name}`, name, component: { template: '<p />' } })) })
+  useSessionStore().user = { id: '1', username: 'alice', email: 'a@exemple.test', role, recoveryPhrase: false, totpEnabled: false, recoveryCodesLeft: 0, createdAt: '2026-11-01T10:00:00+00:00' }
+  useSessionStore().requestCounts = counts
+  const router = createRouter({ history: createMemoryHistory(), routes: ['connections', 'security', 'login', 'account-requests'].map((name) => ({ path: `/${name}`, name, component: { template: '<p />' } })) })
   useThemeStore().init()
 
   return mount(AppHeader, { global: { plugins: [pinia, router] } })
@@ -38,5 +39,28 @@ describe('AppHeader theme switch', () => {
     await wrapper.get('button.theme').trigger('click')
     expect(wrapper.get('button.theme').attributes('aria-label')).toContain('sombre')
     expect(document.documentElement.dataset.theme).toBe('dark')
+  })
+})
+
+describe('AppHeader requests bell', () => {
+  it('shows the number of things waiting for an administrator, new requests and retries told apart', () => {
+    const wrapper = mountHeader('admin', { pending: 2, reattempts: 1, total: 3 })
+
+    const bell = wrapper.get('a.bell')
+    expect(bell.get('.count').text()).toBe('3')
+    expect(bell.attributes('aria-label')).toContain('2 nouvelles demandes')
+    expect(bell.attributes('aria-label')).toContain('1 nouvelle tentative après refus')
+    expect(bell.attributes('href')).toBe('/security/requests')
+  })
+
+  it('has no counter when nothing waits', () => {
+    const wrapper = mountHeader('admin', { pending: 0, reattempts: 0, total: 0 })
+
+    expect(wrapper.find('a.bell').exists()).toBe(true)
+    expect(wrapper.find('a.bell .count').exists()).toBe(false)
+  })
+
+  it('is for administrators only', () => {
+    expect(mountHeader('member', { pending: 1, reattempts: 0, total: 1 }).find('a.bell').exists()).toBe(false)
   })
 })

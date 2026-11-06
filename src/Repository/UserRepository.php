@@ -44,6 +44,48 @@ final class UserRepository extends ServiceEntityRepository
     }
 
     /**
+     * Ce qu'un administrateur doit traiter : les demandes en attente, puis les comptes refusés (à relire, supprimer ou accepter).
+     *
+     * @return list<User>
+     */
+    public function findRequests(): array
+    {
+        return $this->findBy(['status' => [AccountStatus::Pending, AccountStatus::Rejected]], ['createdAt' => 'ASC']);
+    }
+
+    public function countPending(): int
+    {
+        return $this->count(['status' => AccountStatus::Pending]);
+    }
+
+    public function countUnseenReattempts(): int
+    {
+        return $this->count(['status' => AccountStatus::Rejected, 'reattemptUnseen' => true]);
+    }
+
+    public function countRejectedFrom(string $origin): int
+    {
+        return $this->count(['status' => AccountStatus::Rejected, 'requestOrigin' => $origin]);
+    }
+
+    /**
+     * Un compte refusé qui porte cet e-mail ou ce nom d'utilisateur.
+     */
+    public function findRejectedByIdentity(string $email, string $username): ?User
+    {
+        return $this->findOneBy(['status' => AccountStatus::Rejected, 'email' => mb_strtolower(trim($email))])
+            ?? $this->findOneBy(['status' => AccountStatus::Rejected, 'username' => strtolower(trim($username))]);
+    }
+
+    /**
+     * @return list<string> les e-mails des administrateurs
+     */
+    public function administratorEmails(): array
+    {
+        return array_map(static fn (User $user): string => $user->getEmail(), $this->findBy(['role' => \App\Entity\Role::Admin, 'status' => AccountStatus::Active]));
+    }
+
+    /**
      * Connexion par e-mail ou nom d'utilisateur. Un identifiant contenant « @ » est toujours un e-mail :
      * les noms d'utilisateur n'en contiennent pas, il n'y a donc aucune ambiguïté.
      */

@@ -10,8 +10,9 @@ import AccountRequestsView from './AccountRequestsView.vue'
 vi.mock('../api/client', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/client')>()), api: vi.fn() }))
 
 const mocked = vi.mocked(api)
-const bob: AccountRequestInfo = { id: 'r1', username: 'bob', email: 'bob@exemple.test', createdAt: '2026-11-01T10:00:00+00:00' }
-const carol: AccountRequestInfo = { id: 'r2', username: 'carol', email: 'carol@exemple.test', createdAt: '2026-11-02T10:00:00+00:00' }
+const bob: AccountRequestInfo = { id: 'r1', username: 'bob', email: 'bob@exemple.test', createdAt: '2026-11-01T10:00:00+00:00', status: 'pending', note: null, reattempts: 0, reattemptUnseen: false }
+const carol: AccountRequestInfo = { id: 'r2', username: 'carol', email: 'carol@exemple.test', createdAt: '2026-11-02T10:00:00+00:00', status: 'pending', note: null, reattempts: 0, reattemptUnseen: false }
+const dave: AccountRequestInfo = { id: 'r3', username: 'dave', email: 'dave@exemple.test', createdAt: '2026-11-03T10:00:00+00:00', status: 'rejected', note: 'Inconnu de l’équipe', reattempts: 2, reattemptUnseen: true }
 const admin = { id: '1', username: 'alice', email: 'a@exemple.test', role: 'admin' as const, recoveryPhrase: false, totpEnabled: false, recoveryCodesLeft: 0, createdAt: '2026-10-01T10:00:00+00:00' }
 
 async function mountView(list: AccountRequestInfo[] | ApiError = [bob, carol]) {
@@ -37,7 +38,7 @@ async function mountView(list: AccountRequestInfo[] | ApiError = [bob, carol]) {
 describe('AccountRequestsView', () => {
   beforeEach(() => mocked.mockReset())
 
-  it('lists the pending requests with who asked and when', async () => {
+  it('lists the requests with who asked and when', async () => {
     const wrapper = await mountView()
 
     expect(mocked).toHaveBeenCalledWith('GET', '/web/account-requests')
@@ -79,8 +80,88 @@ describe('AccountRequestsView', () => {
     await wrapper.get('button.confirm').trigger('click')
     await flushPromises()
 
-    expect(mocked).toHaveBeenLastCalledWith('POST', '/web/account-requests/r1/reject')
+    expect(mocked).toHaveBeenLastCalledWith('POST', '/web/account-requests/r1/reject', {})
+    expect(wrapper.findAll('li.request')).toHaveLength(2)
+    expect(wrapper.findAll('li.request')[0]?.text()).toContain('Refusée')
+    wrapper.unmount()
+  })
+
+  it('sends the note written for the refusal and shows it afterwards', async () => {
+    const wrapper = await mountView()
+
+    await wrapper.get('li.request button.reject').trigger('click')
+    await wrapper.get('[role="dialog"] textarea').setValue('Pas de lien avec le projet')
+    mocked.mockResolvedValueOnce(undefined)
+    await wrapper.get('button.confirm').trigger('click')
+    await flushPromises()
+
+    expect(mocked).toHaveBeenLastCalledWith('POST', '/web/account-requests/r1/reject', { note: 'Pas de lien avec le projet' })
+    expect(wrapper.findAll('li.request')[0]?.text()).toContain('Pas de lien avec le projet')
+    wrapper.unmount()
+  })
+
+  it('shows a refused request with its note, its retries and what can be done about it', async () => {
+    const wrapper = await mountView([dave])
+
+    const row = wrapper.get('li.request')
+    expect(row.text()).toContain('Refusée')
+    expect(row.text()).toContain('Inconnu de l’équipe')
+    expect(row.get('.retry').text()).toContain('2')
+    expect(row.find('button.reject').exists()).toBe(false)
+    expect(row.find('button.approve').exists()).toBe(true)
+    expect(row.find('button.delete').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('dismisses the alert about a retry without touching the account', async () => {
+    const wrapper = await mountView([dave])
+    mocked.mockResolvedValueOnce(undefined)
+
+    await wrapper.get('li.request button.dismiss').trigger('click')
+    await flushPromises()
+
+    expect(mocked).toHaveBeenLastCalledWith('POST', '/web/account-requests/r3/dismiss')
+    expect(wrapper.find('li.request button.dismiss').exists()).toBe(false)
+    expect(wrapper.find('li.request').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('asks before deleting a request, then removes it from the list', async () => {
+    const wrapper = await mountView([dave, bob])
+
+    await wrapper.get('li.request button.delete').trigger('click')
+    expect(wrapper.get('[role="dialog"]').text()).toContain('dave')
+    mocked.mockResolvedValueOnce(undefined)
+    await wrapper.get('button.confirm').trigger('click')
+    await flushPromises()
+
+    expect(mocked).toHaveBeenLastCalledWith('DELETE', '/web/account-requests/r3')
     expect(wrapper.findAll('li.request')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('lets a refused request be accepted after all', async () => {
+    const wrapper = await mountView([dave])
+    mocked.mockResolvedValueOnce(undefined)
+
+    await wrapper.get('li.request button.approve').trigger('click')
+    await flushPromises()
+
+    expect(mocked).toHaveBeenLastCalledWith('POST', '/web/account-requests/r3/approve')
+    expect(wrapper.find('li.request').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('keeps the bell counter of the session in step with the decisions', async () => {
+    const wrapper = await mountView([bob, dave])
+    const session = useSessionStore()
+    expect(session.requestCounts).toEqual({ pending: 1, reattempts: 1, total: 2 })
+    mocked.mockResolvedValueOnce(undefined)
+
+    await wrapper.findAll('li.request button.approve')[0]?.trigger('click')
+    await flushPromises()
+
+    expect(session.requestCounts).toEqual({ pending: 0, reattempts: 1, total: 1 })
     wrapper.unmount()
   })
 

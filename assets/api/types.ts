@@ -260,6 +260,17 @@ export interface AccountRequestInfo {
   username: string
   email: string
   createdAt: string
+  status: 'pending' | 'rejected'
+  note: string | null
+  reattempts: number
+  reattemptUnseen: boolean
+}
+
+/** Ce que la cloche d'un administrateur compte : nouvelles demandes, et redemandes de comptes refusés. */
+export interface RequestCounts {
+  pending: number
+  reattempts: number
+  total: number
 }
 
 export interface InvitationInfo {

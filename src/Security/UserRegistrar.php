@@ -44,12 +44,12 @@ final readonly class UserRegistrar
      * Demande de compte sans invitation : le compte existe mais reste « en attente » jusqu'à la décision d'un
      * administrateur. Le tout premier compte d'une installation n'attend personne et en devient l'administrateur.
      */
-    public function requestAccess(string $email, string $username, #[\SensitiveParameter] string $password): User
+    public function requestAccess(string $email, string $username, #[\SensitiveParameter] string $password, ?string $origin = null): User
     {
-        return $this->create($email, $username, $password, pending: true);
+        return $this->create($email, $username, $password, pending: true, origin: $origin);
     }
 
-    private function create(string $email, string $username, #[\SensitiveParameter] string $password, bool $pending): User
+    private function create(string $email, string $username, #[\SensitiveParameter] string $password, bool $pending, ?string $origin = null): User
     {
         $this->policy->assertAcceptable($password);
 
@@ -63,6 +63,10 @@ final readonly class UserRegistrar
             $first ? Role::Admin : Role::Member,
             $pending && !$first ? AccountStatus::Pending : AccountStatus::Active,
         );
+
+        if ($user->isPending() && null !== $origin) {
+            $user->recordRequestOrigin($origin);
+        }
 
         try {
             $this->users->save($user);

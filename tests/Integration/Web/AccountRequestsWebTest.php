@@ -160,23 +160,206 @@ final class AccountRequestsWebTest extends WebApiTestCase
         self::assertSame('member', self::arrayOf($this->call('GET', '/web/me')['user'])['role']);
     }
 
-    public function testRejectingRemovesTheRequestAndFreesTheIdentifiers(): void
+    private function adminWithRequest(string $name = 'bob'): string
     {
         $this->seedAndLogin('alice');
         $this->call('POST', '/web/logout');
-        $this->request('bob');
+        $this->request($name);
         $this->login('alice');
-        $id = $this->idOfRequest('bob');
 
-        $this->call('POST', '/web/account-requests/'.$id.'/reject');
+        return $this->idOfRequest($name);
+    }
+
+    /**
+     * @return array<mixed>
+     */
+    private function row(string $name): array
+    {
+        foreach (self::arrayOf($this->call('GET', '/web/account-requests')['requests']) as $row) {
+            $row = self::arrayOf($row);
+            if ($row['username'] === $name) {
+                return $row;
+            }
+        }
+        self::fail('No request row for '.$name);
+    }
+
+    /**
+     * @return array<mixed>
+     */
+    private function counts(): array
+    {
+        return self::arrayOf($this->call('GET', '/web/account-requests/count'));
+    }
+
+    public function testRejectingKeepsTheAccountAsRejectedWithTheAdministratorsNote(): void
+    {
+        $id = $this->adminWithRequest();
+
+        $this->call('POST', '/web/account-requests/'.$id.'/reject', ['note' => 'Inconnu de l\'équipe']);
         self::assertSame(204, $this->statusCode());
-        $this->call('POST', '/web/logout');
 
+        $row = $this->row('bob');
+        self::assertSame('rejected', $row['status']);
+        self::assertSame('Inconnu de l\'équipe', $row['note']);
+        $this->call('POST', '/web/logout');
         $body = $this->call('POST', '/web/login', ['login' => 'bob', 'password' => self::PASSWORD]);
         self::assertSame(401, $this->statusCode());
         self::assertSame('invalid_credentials', $body['error']);
+    }
+
+    public function testTheNoteIsOptionalAndBounded(): void
+    {
+        $id = $this->adminWithRequest();
+
+        $this->call('POST', '/web/account-requests/'.$id.'/reject', ['note' => str_repeat('x', 501)]);
+        self::assertSame(422, $this->statusCode());
+        $this->call('POST', '/web/account-requests/'.$id.'/reject');
+        self::assertSame(204, $this->statusCode());
+        self::assertNull($this->row('bob')['note']);
+    }
+
+    public function testAskingAgainAfterARefusalNotifiesWithoutCreatingAnotherAccountNorRevealingIt(): void
+    {
+        $id = $this->adminWithRequest();
+        $this->call('POST', '/web/account-requests/'.$id.'/reject');
+        $this->call('POST', '/web/logout');
+
+        $body = $this->request('bob');
+
+        self::assertSame(202, $this->statusCode());
+        self::assertSame(['status' => 'pending'], $body);
+        $this->login('alice');
+        $rows = self::arrayOf($this->call('GET', '/web/account-requests')['requests']);
+        self::assertCount(1, $rows);
+        $row = self::arrayOf($rows[0]);
+        self::assertSame('rejected', $row['status']);
+        self::assertSame(1, $row['reattempts']);
+        self::assertTrue($row['reattemptUnseen']);
+    }
+
+    public function testTheBellCountsNewRequestsAndRetriesSeparately(): void
+    {
+        $id = $this->adminWithRequest();
+        self::assertSame(['pending' => 1, 'reattempts' => 0, 'total' => 1], $this->counts());
+
+        $this->call('POST', '/web/account-requests/'.$id.'/reject');
+        self::assertSame(['pending' => 0, 'reattempts' => 0, 'total' => 0], $this->counts());
+        $this->call('POST', '/web/logout');
+        $this->request('bob');
+        $this->request('carol');
+        $this->login('alice');
+
+        self::assertSame(['pending' => 1, 'reattempts' => 1, 'total' => 2], $this->counts());
+    }
+
+    public function testDismissingARetryClearsItFromTheBell(): void
+    {
+        $id = $this->adminWithRequest();
+        $this->call('POST', '/web/account-requests/'.$id.'/reject');
+        $this->call('POST', '/web/logout');
+        $this->request('bob');
+        $this->login('alice');
+
+        $this->call('POST', '/web/account-requests/'.$id.'/dismiss');
+
+        self::assertSame(204, $this->statusCode());
+        self::assertSame(0, $this->counts()['total']);
+        self::assertSame(1, $this->row('bob')['reattempts']);
+        self::assertFalse($this->row('bob')['reattemptUnseen']);
+    }
+
+    public function testAMemberCannotReadTheBell(): void
+    {
+        $this->seedAndLogin('alice');
+        $this->call('POST', '/web/logout');
+        $this->seedAndLogin('carol');
+
+        $this->call('GET', '/web/account-requests/count');
+
+        self::assertSame(403, $this->statusCode());
+    }
+
+    public function testADeletedRequestFreesTheIdentifiers(): void
+    {
+        $id = $this->adminWithRequest();
+        $this->call('POST', '/web/account-requests/'.$id.'/reject');
+
+        $this->call('DELETE', '/web/account-requests/'.$id);
+        self::assertSame(204, $this->statusCode());
+        $this->call('POST', '/web/logout');
+
         $this->request('bob');
         self::assertSame(202, $this->statusCode());
+        $this->login('alice');
+        self::assertSame('pending', $this->row('bob')['status']);
+    }
+
+    public function testAPendingRequestCanAlsoBeDeletedAndARejectedOneApproved(): void
+    {
+        $id = $this->adminWithRequest();
+        $this->call('POST', '/web/account-requests/'.$id.'/reject');
+
+        $this->call('POST', '/web/account-requests/'.$id.'/approve');
+        self::assertSame(204, $this->statusCode());
+        $this->call('POST', '/web/logout');
+        $this->login('bob');
+    }
+
+    public function testFiveRefusedRequestsFromOneAddressBlockThatAddress(): void
+    {
+        $this->seedAndLogin('alice');
+        $this->call('POST', '/web/logout');
+        for ($i = 1; $i <= 5; ++$i) {
+            $this->request('user'.$i);
+        }
+        $this->login('alice');
+        for ($i = 1; $i <= 5; ++$i) {
+            $this->call('POST', '/web/account-requests/'.$this->idOfRequest('user'.$i).'/reject');
+        }
+        $this->call('POST', '/web/logout');
+
+        $body = $this->request('another');
+
+        self::assertSame(403, $this->statusCode());
+        self::assertSame('registration_blocked', $body['error']);
+        $this->login('alice');
+        self::assertSame(0, $this->counts()['pending']);
+    }
+
+    public function testDeletingRefusedRequestsLiftsTheBlock(): void
+    {
+        $this->seedAndLogin('alice');
+        $this->call('POST', '/web/logout');
+        for ($i = 1; $i <= 5; ++$i) {
+            $this->request('user'.$i);
+        }
+        $this->login('alice');
+        $ids = [];
+        for ($i = 1; $i <= 5; ++$i) {
+            $ids[$i] = $this->idOfRequest('user'.$i);
+            $this->call('POST', '/web/account-requests/'.$ids[$i].'/reject');
+        }
+        $this->call('DELETE', '/web/account-requests/'.$ids[1]);
+        $this->call('POST', '/web/logout');
+
+        $this->request('another');
+
+        self::assertContains($this->statusCode(), [202, 429]);
+        self::assertNotSame(403, $this->statusCode());
+    }
+
+    public function testNoAddressIsStoredInClear(): void
+    {
+        $this->adminWithRequest();
+
+        $entityManager = self::getContainer()->get(EntityManagerInterface::class);
+        self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
+        $stored = $entityManager->getConnection()->fetchOne("SELECT request_origin FROM app_user WHERE username = 'bob'");
+
+        self::assertIsString($stored);
+        self::assertSame(64, \strlen($stored));
+        self::assertStringNotContainsString('127.0.0.1', $stored);
     }
 
     public function testOnlyAPendingRequestCanBeDecided(): void

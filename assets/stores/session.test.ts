@@ -184,4 +184,47 @@ describe('session store', () => {
     expect(mocked).toHaveBeenCalledWith('POST', '/web/recover', { login: 'alice', phrase: 'abcd-efgh', newPassword: 'a brand new passphrase' })
     expect(session.user).toBeNull()
   })
+
+  it('reads what waits for an administrator, for the bell', async () => {
+    mocked.mockResolvedValue({ pending: 2, reattempts: 1, total: 3 })
+    const session = useSessionStore()
+    session.user = alice
+
+    await session.refreshRequestCounts()
+
+    expect(mocked).toHaveBeenCalledWith('GET', '/web/account-requests/count')
+    expect(session.requestCounts).toEqual({ pending: 2, reattempts: 1, total: 3 })
+  })
+
+  it('never asks for the bell when the user is not an administrator', async () => {
+    const session = useSessionStore()
+    session.user = { ...alice, role: 'member' }
+
+    await session.refreshRequestCounts()
+
+    expect(mocked).not.toHaveBeenCalled()
+    expect(session.requestCounts).toBeNull()
+  })
+
+  it('keeps the last counts when the bell cannot be refreshed', async () => {
+    const session = useSessionStore()
+    session.user = alice
+    session.requestCounts = { pending: 1, reattempts: 0, total: 1 }
+    mocked.mockRejectedValueOnce(new ApiError(500, 'internal_error'))
+
+    await session.refreshRequestCounts()
+
+    expect(session.requestCounts).toEqual({ pending: 1, reattempts: 0, total: 1 })
+  })
+
+  it('forgets the counts when the user leaves', async () => {
+    const session = useSessionStore()
+    session.user = alice
+    session.requestCounts = { pending: 1, reattempts: 0, total: 1 }
+    mocked.mockResolvedValue(undefined)
+
+    await session.logout()
+
+    expect(session.requestCounts).toBeNull()
+  })
 })

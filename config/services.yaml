@@ -35,6 +35,15 @@ services:
             $from: '%env(TERRILDB_MAIL_FROM)%'
             $publicUrl: '%env(TERRILDB_PUBLIC_URL)%'
 
+    App\Security\AccountRequestMailer:
+        arguments:
+            $from: '%env(TERRILDB_MAIL_FROM)%'
+            $publicUrl: '%env(TERRILDB_PUBLIC_URL)%'
+
+    App\Security\AccountRequestIntake:
+        arguments:
+            $secret: '%kernel.secret%'
+
     App\Http\Web\RegistrationPolicy:
         arguments:
             $mode: '%env(APP_REGISTRATION)%'

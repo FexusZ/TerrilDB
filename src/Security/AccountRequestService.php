@@ -12,8 +12,9 @@ use Symfony\Component\Uid\Uuid;
 
 /**
  * Les demandes de compte faites sans invitation : un administrateur les liste, puis les accepte (le compte devient un
- * membre ordinaire) ou les refuse (le compte est supprimé, ses identifiants redeviennent libres). Rien n'a pu être
- * chiffré pour un compte en attente : il n'a jamais ouvert de session, donc aucune connexion ni aucun jeton.
+ * membre ordinaire), les refuse (le compte est gardé « refusé », avec une note de contexte, pour reconnaître une
+ * redemande) ou les supprime (ses identifiants redeviennent libres : utile après une erreur de saisie). Rien n'a pu être
+ * chiffré pour un compte non accepté : il n'a jamais ouvert de session, donc aucune connexion ni aucun jeton.
  */
 final readonly class AccountRequestService
 {
@@ -24,11 +25,25 @@ final readonly class AccountRequestService
     /**
      * @return list<User>
      */
-    public function pending(User $admin): array
+    public function requests(User $admin): array
     {
         $this->assertAdmin($admin);
 
-        return $this->users->findPending();
+        return $this->users->findRequests();
+    }
+
+    /**
+     * Ce que la cloche affiche : les nouvelles demandes, et les redemandes de comptes refusés pas encore écartées.
+     *
+     * @return array{pending: int, reattempts: int, total: int}
+     */
+    public function counts(User $admin): array
+    {
+        $this->assertAdmin($admin);
+        $pending = $this->users->countPending();
+        $reattempts = $this->users->countUnseenReattempts();
+
+        return ['pending' => $pending, 'reattempts' => $reattempts, 'total' => $pending + $reattempts];
     }
 
     public function approve(User $admin, Uuid $id): User
@@ -40,10 +55,28 @@ final readonly class AccountRequestService
         return $user;
     }
 
-    public function reject(User $admin, Uuid $id): User
+    public function reject(User $admin, Uuid $id, ?string $note): User
+    {
+        $user = $this->find($admin, $id);
+        $user->reject($note);
+        $this->users->save($user);
+
+        return $user;
+    }
+
+    public function delete(User $admin, Uuid $id): User
     {
         $user = $this->find($admin, $id);
         $this->users->remove($user);
+
+        return $user;
+    }
+
+    public function dismiss(User $admin, Uuid $id): User
+    {
+        $user = $this->find($admin, $id);
+        $user->dismissReattempts();
+        $this->users->save($user);
 
         return $user;
     }
@@ -53,7 +86,7 @@ final readonly class AccountRequestService
         $this->assertAdmin($admin);
         $user = $this->users->find($id);
 
-        return null !== $user && $user->isPending() ? $user : throw AccountRequestNotFoundException::create();
+        return null !== $user && ($user->isPending() || $user->isRejected()) ? $user : throw AccountRequestNotFoundException::create();
     }
 
     private function assertAdmin(User $user): void

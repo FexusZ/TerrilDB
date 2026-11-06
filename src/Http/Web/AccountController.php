@@ -12,9 +12,11 @@ use App\Http\Json\TooManyAttemptsException;
 use App\Http\Web\Security\LoginThrottle;
 use App\Invitation\InvitationService;
 use App\Repository\UserRepository;
+use App\Security\AccountRequestIntake;
 use App\Security\Exception\AccountPendingException;
 use App\Security\Exception\InvalidSecondFactorException;
 use App\Security\Exception\LoginFailedException;
+use App\Security\Exception\RegistrationBlockedException;
 use App\Security\Exception\SecondFactorRequiredException;
 use App\Security\LoginService;
 use App\Security\UserRegistrar;
@@ -29,6 +31,7 @@ final readonly class AccountController
     public function __construct(
         private RegistrationPolicy $registration,
         private UserRegistrar $registrar,
+        private AccountRequestIntake $intake,
         private InvitationService $invitations,
         private LoginService $login,
         private LoginThrottle $throttle,
@@ -66,13 +69,24 @@ final readonly class AccountController
 
     private function requestAccount(Request $request, string $email, string $username, #[\SensitiveParameter] string $password): JsonResponse
     {
+        // Avant le plafond horaire : une adresse bloquée doit l'apprendre même après avoir épuisé ses essais.
+        try {
+            $this->intake->assertNotBlocked($request->getClientIp());
+        } catch (RegistrationBlockedException $blocked) {
+            // Une mention par minute et par adresse : un acharnement ne doit pas remplir le journal.
+            if ($this->loginNoticeLimiter->create('registration-blocked:'.$this->intake->origin($request->getClientIp()))->consume()->isAccepted()) {
+                $this->audit->record($this->session->auditContext(null), AuditAction::AccountBlocked, AuditOutcome::Refused);
+            }
+
+            throw $blocked;
+        }
         $limit = $this->registrationRequestLimiter->create($request->getClientIp() ?? 'unknown')->consume();
         if (!$limit->isAccepted()) {
             throw new TooManyAttemptsException(max(1, $limit->getRetryAfter()->getTimestamp() - time()));
         }
 
-        $user = $this->registrar->requestAccess($email, $username, $password);
-        $this->audit->record($this->session->auditContext($user), AuditAction::AccountRequested, subject: $user->getId());
+        ['user' => $user, 'retry' => $retry] = $this->intake->submit($email, $username, $password, $request->getClientIp());
+        $this->audit->record($this->session->auditContext($user), $retry ? AuditAction::AccountRetried : AuditAction::AccountRequested, subject: $user->getId());
 
         return new JsonResponse(['status' => 'pending'], Response::HTTP_ACCEPTED);
     }

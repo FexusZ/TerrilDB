@@ -48,6 +48,12 @@ export function describeEvent(entry: AuditEntry): string {
       return 'Demande de compte acceptée'
     case 'account.rejected':
       return 'Demande de compte refusée'
+    case 'account.deleted':
+      return 'Demande de compte supprimée'
+    case 'account.retried':
+      return 'Nouvelle demande après un refus'
+    case 'account.blocked':
+      return 'Demande de compte bloquée (trop de refus depuis cette adresse)'
     case 'connection.created':
       return `Connexion${quoted(details)} créée`
     case 'connection.updated':

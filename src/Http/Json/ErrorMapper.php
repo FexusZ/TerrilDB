@@ -40,6 +40,7 @@ use App\Security\Exception\InvalidCredentialsException;
 use App\Security\Exception\InvalidRecoveryException;
 use App\Security\Exception\InvalidSecondFactorException;
 use App\Security\Exception\PasswordPolicyException;
+use App\Security\Exception\RegistrationBlockedException;
 use App\Security\Exception\SecondFactorRequiredException;
 use App\Security\Exception\TotpAlreadyEnabledException;
 use App\Security\Exception\TotpNotEnabledException;
@@ -57,6 +58,7 @@ final class ErrorMapper
             $error instanceof InvalidCredentialsException => new ErrorResponse(401, 'invalid_credentials'),
             $error instanceof SecondFactorRequiredException => new ErrorResponse(401, 'second_factor_required'),
             $error instanceof AccountPendingException => new ErrorResponse(403, 'account_pending'),
+            $error instanceof RegistrationBlockedException => new ErrorResponse(403, 'registration_blocked'),
             $error instanceof InvalidSecondFactorException => new ErrorResponse(401, 'invalid_second_factor'),
             $error instanceof LockedException, $error instanceof CryptoException => new ErrorResponse(401, 'locked'),
             $error instanceof TooManyAttemptsException => new ErrorResponse(429, 'too_many_attempts', ['retryAfter' => $error->retryAfter], ['Retry-After' => (string) $error->retryAfter]),

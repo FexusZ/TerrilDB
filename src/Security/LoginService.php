@@ -56,6 +56,11 @@ final readonly class LoginService
             throw InvalidCredentialsException::create();
         }
 
+        // Un compte refusé n'existe plus pour son demandeur : même réponse qu'un compte inconnu.
+        if ($user->isRejected()) {
+            throw InvalidCredentialsException::create();
+        }
+
         if ($user->isPending()) {
             throw AccountPendingException::create();
         }

@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { ApiError, api } from '../api/client'
-import type { User } from '../api/types'
+import type { RequestCounts, User } from '../api/types'
 
 export interface PendingTotp {
   secret: string
@@ -11,6 +11,7 @@ export interface PendingTotp {
 export const useSessionStore = defineStore('session', () => {
   const user = ref<User | null>(null)
   const loaded = ref(false)
+  const requestCounts = ref<RequestCounts | null>(null)
 
   async function load(): Promise<void> {
     if (loaded.value) {
@@ -53,12 +54,26 @@ export const useSessionStore = defineStore('session', () => {
       // Déconnecté localement quoi qu'il arrive : un serveur injoignable ne doit pas garder l'écran ouvert.
     } finally {
       user.value = null
+      requestCounts.value = null
+    }
+  }
+
+  /** La cloche des administrateurs : jamais demandée à un membre, et un échec garde le dernier nombre connu. */
+  async function refreshRequestCounts(): Promise<void> {
+    if (user.value?.role !== 'admin') {
+      return
+    }
+    try {
+      requestCounts.value = await api<RequestCounts>('GET', '/web/account-requests/count')
+    } catch {
+      // La cloche n'est qu'un repère : elle ne doit jamais gêner l'écran en cours.
     }
   }
 
   /** La session n'existe plus côté serveur : on l'oublie ici aussi. */
   function dropUser(): void {
     user.value = null
+    requestCounts.value = null
     loaded.value = true
   }
 
@@ -119,5 +134,5 @@ export const useSessionStore = defineStore('session', () => {
     await api('POST', '/web/recover', { login, phrase, newPassword })
   }
 
-  return { user, loaded, load, login, register, logout, dropUser, refresh, changePassword, beginTotp, confirmTotp, disableTotp, regenerateRecoveryCodes, createRecoveryPhrase, removeRecoveryPhrase, recover }
+  return { user, loaded, requestCounts, refreshRequestCounts, load, login, register, logout, dropUser, refresh, changePassword, beginTotp, confirmTotp, disableTotp, regenerateRecoveryCodes, createRecoveryPhrase, removeRecoveryPhrase, recover }
 })

@@ -21,8 +21,10 @@ use Symfony\Component\Uid\Uuid;
  */
 #[ORM\Entity(repositoryClass: UserRepository::class)]
 #[ORM\Table(name: 'app_user')]
+#[ORM\Index(name: 'idx_user_request_origin', columns: ['request_origin'])]
 final class User
 {
+    public const MAX_NOTE = 500;
     private const ARGON2ID_PREFIX = '$argon2id$';
     private const EMAIL_PATTERN = '/^[^@\s]+@[^@\s]+\.[^@\s]+$/D';
     private const EMAIL_MAX_LENGTH = 254;
@@ -70,6 +72,20 @@ final class User
 
     #[ORM\Column(length: 10, enumType: AccountStatus::class, options: ['default' => 'active'])]
     private AccountStatus $status;
+
+    // Décision d'un administrateur sur une demande refusée : note de contexte (jamais montrée au demandeur).
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $decisionNote = null;
+
+    // Empreinte (HMAC) de l'adresse d'où la demande est venue, jamais l'adresse : sert à bloquer une adresse qui accumule les refus.
+    #[ORM\Column(length: 64, nullable: true)]
+    private ?string $requestOrigin = null;
+
+    #[ORM\Column(type: Types::INTEGER, options: ['default' => 0])]
+    private int $reattempts = 0;
+
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $reattemptUnseen = false;
 
     // Verrou optimiste : deux écritures concurrentes sur le même compte ne s'écrasent pas en silence
     // (notamment pour qu'un code TOTP présenté deux fois en même temps ne passe qu'une fois).
@@ -181,9 +197,63 @@ final class User
         return AccountStatus::Pending === $this->status;
     }
 
+    public function isRejected(): bool
+    {
+        return AccountStatus::Rejected === $this->status;
+    }
+
     public function approve(): void
     {
         $this->status = AccountStatus::Active;
+        $this->reattemptUnseen = false;
+    }
+
+    public function reject(?string $note): void
+    {
+        $note = null === $note ? null : trim($note);
+        if (null !== $note && mb_strlen($note) > self::MAX_NOTE) {
+            throw new InvalidUserException('The note is too long.');
+        }
+        $this->status = AccountStatus::Rejected;
+        $this->decisionNote = '' === $note ? null : $note;
+        $this->reattemptUnseen = false;
+    }
+
+    public function getDecisionNote(): ?string
+    {
+        return $this->decisionNote;
+    }
+
+    public function recordRequestOrigin(string $origin): void
+    {
+        $this->requestOrigin = $origin;
+    }
+
+    public function getRequestOrigin(): ?string
+    {
+        return $this->requestOrigin;
+    }
+
+    /** Une personne refusée a redemandé : l'administrateur doit le voir tant qu'il ne l'a pas écarté. */
+    public function recordReattempt(): void
+    {
+        ++$this->reattempts;
+        $this->reattemptUnseen = true;
+    }
+
+    public function dismissReattempts(): void
+    {
+        $this->reattemptUnseen = false;
+    }
+
+    public function getReattempts(): int
+    {
+        return $this->reattempts;
+    }
+
+    public function hasUnseenReattempt(): bool
+    {
+        return $this->reattemptUnseen;
     }
 
     /**
