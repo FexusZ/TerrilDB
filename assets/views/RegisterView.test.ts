@@ -40,6 +40,19 @@ async function fill(wrapper: Awaited<ReturnType<typeof mountView>>['wrapper']) {
 describe('RegisterView', () => {
   beforeEach(() => mocked.mockReset())
 
+  it('does not log in a request that waits for an administrator, and says so', async () => {
+    mocked.mockResolvedValueOnce({ status: 'pending' })
+    const { wrapper, router } = await mountView()
+
+    await fill(wrapper)
+
+    expect(mocked).toHaveBeenCalledTimes(1)
+    expect(router.currentRoute.value.name).toBe('register')
+    expect(wrapper.find('form').exists()).toBe(false)
+    expect(wrapper.get('[role="status"]').text()).toContain('validation')
+    expect(wrapper.text()).toContain('administrateur')
+  })
+
   it('sends the invitation found in the link', async () => {
     mocked.mockResolvedValueOnce({}).mockResolvedValueOnce({ user, recoveryCodeUsed: false })
     const { wrapper, router } = await mountView('/register?invitation=inv_abc')

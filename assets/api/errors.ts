@@ -86,6 +86,10 @@ export function messageFor(error: unknown): string {
       return 'Le mot de passe doit contenir au moins 12 caractères.'
     case 'account_exists':
       return 'Un compte existe déjà avec cet e-mail ou ce nom d’utilisateur.'
+    case 'registration_blocked':
+      return 'Trop de demandes de compte refusées depuis cette adresse : elle ne peut plus en déposer. Contactez un administrateur.'
+    case 'account_pending':
+      return 'Votre demande de compte est en cours de validation : un administrateur doit l’accepter avant que vous puissiez vous connecter.'
     case 'registration_closed':
       return 'Les inscriptions sont fermées : il faut une invitation.'
     case 'invalid_invitation':
@@ -94,6 +98,8 @@ export function messageFor(error: unknown): string {
       return 'Vous ne pouvez pas désactiver votre propre compte.'
     case 'last_administrator':
       return 'Impossible : ce compte est le dernier administrateur actif.'
+    case 'invalid_verification':
+      return 'Ce lien de confirmation n’est pas valable : il a peut-être déjà servi ou expiré.'
     case 'invalid_recovery':
       return 'La phrase de récupération n’est pas valable, ou ce compte n’en a pas.'
     case 'mail_disabled':

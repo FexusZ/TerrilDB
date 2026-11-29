@@ -21,8 +21,12 @@ use Symfony\Component\Uid\Uuid;
  */
 #[ORM\Entity(repositoryClass: UserRepository::class)]
 #[ORM\Table(name: 'app_user')]
+#[ORM\Index(name: 'idx_user_request_origin', columns: ['request_origin'])]
 final class User
 {
+    public const MAX_NOTE = 500;
+    /** Au-delà, les redemandes d'un compte refusé sont ignorées (plus d'alerte). */
+    public const MAX_REATTEMPTS = 5;
     private const ARGON2ID_PREFIX = '$argon2id$';
     private const EMAIL_PATTERN = '/^[^@\s]+@[^@\s]+\.[^@\s]+$/D';
     private const EMAIL_MAX_LENGTH = 254;
@@ -75,6 +79,30 @@ final class User
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $lastLoginAt = null;
 
+    #[ORM\Column(length: 10, enumType: AccountStatus::class, options: ['default' => 'active'])]
+    private AccountStatus $status;
+
+    // Décision d'un administrateur sur une demande refusée : note de contexte (jamais montrée au demandeur).
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $decisionNote = null;
+
+    // Empreinte (HMAC) de l'adresse d'où la demande est venue, jamais l'adresse : sert à bloquer une adresse qui accumule les refus.
+    #[ORM\Column(length: 64, nullable: true)]
+    private ?string $requestOrigin = null;
+
+    #[ORM\Column(type: Types::INTEGER, options: ['default' => 0])]
+    private int $reattempts = 0;
+
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $reattemptUnseen = false;
+
+    // Confirmation de l'adresse e-mail d'une demande : empreinte du lien envoyé (jamais le lien) et sa limite. Absente = rien à confirmer.
+    #[ORM\Column(length: 64, nullable: true)]
+    private ?string $emailVerificationHash = null;
+
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $emailVerificationExpiresAt = null;
+
     // Verrou optimiste : deux écritures concurrentes sur le même compte ne s'écrasent pas en silence
     // (notamment pour qu'un code TOTP présenté deux fois en même temps ne passe qu'une fois).
     #[ORM\Version]
@@ -88,8 +116,10 @@ final class User
         KdfParameters $kdfParameters,
         \DateTimeImmutable $createdAt,
         Role $role = Role::Member,
+        AccountStatus $status = AccountStatus::Active,
     ) {
         $this->role = $role;
+        $this->status = $status;
         $this->id = Uuid::v7();
         $this->email = self::normalizeEmail($email);
         $this->username = self::normalizeUsername($username);
@@ -196,6 +226,108 @@ final class User
     public function isAdmin(): bool
     {
         return Role::Admin === $this->role;
+    }
+
+    public function getStatus(): AccountStatus
+    {
+        return $this->status;
+    }
+
+    public function isPending(): bool
+    {
+        return AccountStatus::Pending === $this->status;
+    }
+
+    public function isRejected(): bool
+    {
+        return AccountStatus::Rejected === $this->status;
+    }
+
+    public function approve(): void
+    {
+        $this->status = AccountStatus::Active;
+        $this->reattemptUnseen = false;
+    }
+
+    public function reject(?string $note): void
+    {
+        $note = null === $note ? null : trim($note);
+        if (null !== $note && mb_strlen($note) > self::MAX_NOTE) {
+            throw new InvalidUserException('The note is too long.');
+        }
+        $this->status = AccountStatus::Rejected;
+        $this->decisionNote = '' === $note ? null : $note;
+        $this->reattemptUnseen = false;
+    }
+
+    public function awaitEmailVerification(string $fingerprint, \DateTimeImmutable $expiresAt): void
+    {
+        $this->emailVerificationHash = $fingerprint;
+        $this->emailVerificationExpiresAt = $expiresAt->setTimezone(new \DateTimeZone('UTC'));
+    }
+
+    public function isAwaitingEmailVerification(): bool
+    {
+        return null !== $this->emailVerificationHash;
+    }
+
+    /**
+     * Vrai (une seule fois) si l'empreinte correspond et que le lien n'a pas expiré.
+     */
+    public function confirmEmail(string $fingerprint, \DateTimeImmutable $now): bool
+    {
+        if (null === $this->emailVerificationHash
+            || null === $this->emailVerificationExpiresAt
+            || !hash_equals($this->emailVerificationHash, $fingerprint)
+            || $now > $this->emailVerificationExpiresAt) {
+            return false;
+        }
+        $this->emailVerificationHash = null;
+        $this->emailVerificationExpiresAt = null;
+
+        return true;
+    }
+
+    public function getDecisionNote(): ?string
+    {
+        return $this->decisionNote;
+    }
+
+    public function recordRequestOrigin(string $origin): void
+    {
+        $this->requestOrigin = $origin;
+    }
+
+    public function getRequestOrigin(): ?string
+    {
+        return $this->requestOrigin;
+    }
+
+    /** Une personne refusée a redemandé : l'administrateur doit le voir tant qu'il ne l'a pas écarté. */
+    public function recordReattempt(): void
+    {
+        ++$this->reattempts;
+        $this->reattemptUnseen = true;
+    }
+
+    public function hasReachedReattemptLimit(): bool
+    {
+        return $this->reattempts >= self::MAX_REATTEMPTS;
+    }
+
+    public function dismissReattempts(): void
+    {
+        $this->reattemptUnseen = false;
+    }
+
+    public function getReattempts(): int
+    {
+        return $this->reattempts;
+    }
+
+    public function hasUnseenReattempt(): bool
+    {
+        return $this->reattemptUnseen;
     }
 
     /**
