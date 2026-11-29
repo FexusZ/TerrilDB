@@ -19,7 +19,7 @@ async function mountView(user: User = alice) {
   useSessionStore().user = user
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: ['connections', 'security', 'login', 'tokens', 'activity', 'invitations', 'accounts', 'administration', 'workspace-home'].map((name) => ({ path: `/${name}`, name, component: { template: '<p />' } })),
+    routes: ['connections', 'security', 'login', 'tokens', 'activity', 'invitations', 'accounts', 'administration', 'account-requests', 'workspace-home'].map((name) => ({ path: `/${name}`, name, component: { template: '<p />' } })),
   })
   await router.push('/security')
   const wrapper = mount(SecurityView, { global: { plugins: [pinia, router] } })
@@ -41,6 +41,14 @@ describe('SecurityView', () => {
     const wrapper = await mountView()
 
     expect(wrapper.get('section.activity a.more').attributes('href')).toBe('/activity')
+  })
+
+  it('leads an administrator to the account requests, and nobody else', async () => {
+    const admin = await mountView()
+    const member = await mountView({ ...alice, role: 'member' })
+
+    expect(admin.get('section.requests a.more').attributes('href')).toBe('/account-requests')
+    expect(member.find('section.requests').exists()).toBe(false)
   })
 
   it('leads an administrator to the invitations, and nobody else', async () => {

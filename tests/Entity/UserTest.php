@@ -6,6 +6,7 @@ namespace App\Tests\Entity;
 
 use App\Crypto\KdfParameters;
 use App\Crypto\KeyDerivation;
+use App\Entity\AccountStatus;
 use App\Entity\Exception\InvalidUserException;
 use App\Entity\Role;
 use App\Entity\User;
@@ -70,6 +71,23 @@ final class UserTest extends TestCase
         $user->disable(new \DateTimeImmutable('2026-11-13T09:00:00Z'));
 
         self::assertSame('2026-11-12T09:00:00+00:00', $user->getDisabledAt()?->format(\DATE_ATOM));
+    }
+
+    public function testAnAccountIsActiveUnlessCreatedPending(): void
+    {
+        self::assertSame(AccountStatus::Active, $this->user()->getStatus());
+        self::assertFalse($this->user()->isPending());
+    }
+
+    public function testAPendingAccountBecomesActiveWhenApproved(): void
+    {
+        $user = new User('alice@example.test', 'alice', self::HASH, $this->kdf(), new \DateTimeImmutable('2026-10-29T12:00:00Z'), Role::Member, AccountStatus::Pending);
+
+        self::assertTrue($user->isPending());
+        $user->approve();
+
+        self::assertFalse($user->isPending());
+        self::assertSame(AccountStatus::Active, $user->getStatus());
     }
 
     public function testEmailAndUsernameAreNormalizedToLowercase(): void
@@ -333,5 +351,24 @@ final class UserTest extends TestCase
         $user->changePassword(self::HASH, $this->kdf(), null);
 
         self::assertFalse($user->hasRecovery());
+    }
+
+    public function testAnEmailAddressAwaitingVerificationIsConfirmedByTheMatchingFingerprintBeforeItExpires(): void
+    {
+        $user = $this->user();
+        $user->awaitEmailVerification(str_repeat('a', 64), new \DateTimeImmutable('2026-10-30T12:00:00Z'));
+
+        self::assertTrue($user->isAwaitingEmailVerification());
+        self::assertFalse($user->confirmEmail(str_repeat('b', 64), new \DateTimeImmutable('2026-10-29T13:00:00Z')));
+        self::assertFalse($user->confirmEmail(str_repeat('a', 64), new \DateTimeImmutable('2026-10-30T12:00:01Z')));
+        self::assertTrue($user->isAwaitingEmailVerification());
+        self::assertTrue($user->confirmEmail(str_repeat('a', 64), new \DateTimeImmutable('2026-10-29T13:00:00Z')));
+        self::assertFalse($user->isAwaitingEmailVerification());
+        self::assertFalse($user->confirmEmail(str_repeat('a', 64), new \DateTimeImmutable('2026-10-29T13:00:00Z')));
+    }
+
+    public function testAnAccountThatNeverAskedForVerificationIsNotAwaitingOne(): void
+    {
+        self::assertFalse($this->user()->isAwaitingEmailVerification());
     }
 }

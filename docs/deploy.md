@@ -361,13 +361,36 @@ L'absence de vérification de nom signifie qu'un chiffrement activé protège co
 - À surveiller : `login.throttled` répétés (bannissements d'adresses, `app:ban:lift`), `target.forbidden` (quelqu'un vise la machine elle-même), espace
   disque du volume `db-data` et du dossier `backups/`.
 
+## Proxy inverse et adresse du visiteur (à vérifier sur toute autre installation)
+
+L'application ne voit pas les visiteurs directement : elle est derrière un proxy (le nginx de l'hôte). Sans réglage, toutes les
+requêtes semblent venir de l'adresse du proxy. Or plusieurs protections reposent sur l'adresse du visiteur
+(`Request::getClientIp()`) : plafond de tentatives de connexion, plafond et **blocage après cinq refus** des demandes de compte,
+plafond des requêtes de l'API, adresse écrite dans le journal d'audit. Mal réglé, une seule personne peut épuiser le plafond de
+tous, ou cinq refus bloquent tout le monde.
+
+Deux réglages vont ensemble, les deux sont nécessaires :
+
+1. **Le proxy transmet l'adresse réelle** : `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` (et `X-Forwarded-Proto`),
+   comme dans `docker/prod/nginx.conf.template`.
+2. **L'application fait confiance à ce proxy, et à lui seul** : `SYMFONY_TRUSTED_PROXIES` (ici `private_ranges` dans
+   `compose.prod.yaml`). Trop large (par exemple `0.0.0.0/0`), n'importe quel visiteur peut écrire `X-Forwarded-For` et choisir son
+   adresse, donc contourner les plafonds et le blocage. Absent, on retombe sur le cas « tout le monde a la même adresse ».
+
+Le port de l'application ne doit être joignable que par le proxy (ici `127.0.0.1:8090`) : sinon l'en-tête peut être forgé sans
+passer par lui. Un autre hébergeur (équilibreur de charge, CDN, second proxy) change l'adresse du proxy de confiance : revoir ce
+réglage avant la mise en service.
+
+Contrôle rapide après une installation : se connecter avec un mauvais mot de passe puis lire l'événement `login.failure` dans
+« Activité » : l'adresse doit être la vôtre, pas celle du proxy.
+
 ## Exploitation
 
 - Journaux : `docker compose -f compose.prod.yaml logs app` avec `TERRILDB_DEPLOY_DIR` et `TERRILDB_DOMAIN` exportés
   (`set -a; . ~/.config/terrildb/deploy.env; set +a`).
 - Sauvegarde, restauration, retour arrière : sections ci-dessus. Un `pg_dump` en échec ou vide arrête le déploiement AVANT les migrations, supprime le fichier partiel et ne purge aucune ancienne sauvegarde.
 - Les sessions sont dans un volume : un déploiement ne déconnecte personne.
-- Inscription : `APP_REGISTRATION=first_only` (dans `app.env`) ; les autres comptes arrivent par invitation. Le premier compte
+- Inscription : `APP_REGISTRATION=first_only` (dans `app.env`) ; les autres comptes arrivent par invitation. `APP_REGISTRATION=approval` ouvre le formulaire à tous, mais chaque compte reste en attente jusqu'à ce qu'un administrateur l'accepte (page « Demandes de compte », cloche dans l'en-tête, e-mail aux administrateurs si le courrier est configuré). Un refus garde le compte avec une note ; cinq refus depuis une même adresse la bloquent. Le premier compte
   peut se créer en console plutôt que par le formulaire : `php bin/console app:user:create-first <e-mail> <utilisateur>` dans le
   conteneur de l'application, avec un terminal (`docker compose -f compose.prod.yaml exec app …`) ; la commande refuse dès qu'un
   compte existe.

@@ -18,6 +18,7 @@ export function createAppRouter(history: RouterHistory): Router {
       { path: '/', redirect: { name: 'connections' } },
       { path: '/login', name: 'login', component: () => import('./views/LoginView.vue'), meta: { public: true } },
       { path: '/register', name: 'register', component: () => import('./views/RegisterView.vue'), meta: { public: true } },
+      { path: '/verify-email', name: 'verify-email', component: () => import('./views/VerifyEmailView.vue'), meta: { public: true } },
       { path: '/recover', name: 'recover', component: () => import('./views/RecoverView.vue'), meta: { public: true } },
       // L'accueil est la liste des connexions ; l'ancien nom reste valable pour ne pas casser les liens existants.
       { path: '/workspace', name: 'workspace-home', redirect: { name: 'connections' } },
@@ -50,6 +51,7 @@ export function createAppRouter(history: RouterHistory): Router {
       { path: '/security/accounts', name: 'accounts', component: () => import('./views/AccountsView.vue') },
       { path: '/security/administration', name: 'administration', component: () => import('./views/AdministrationView.vue') },
       { path: '/security/invitations', name: 'invitations', component: () => import('./views/InvitationsView.vue') },
+      { path: '/security/requests', name: 'account-requests', component: () => import('./views/AccountRequestsView.vue') },
       { path: '/security/tokens', name: 'tokens', component: () => import('./views/TokensView.vue') },
       { path: '/:pathMatch(.*)*', redirect: { name: 'connections' } },
     ],

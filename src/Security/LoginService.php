@@ -9,6 +9,7 @@ use App\Crypto\KeyDerivation;
 use App\Crypto\SecretCipher;
 use App\Entity\User;
 use App\Repository\UserRepository;
+use App\Security\Exception\AccountPendingException;
 use App\Security\Exception\InvalidCredentialsException;
 use App\Security\Exception\InvalidSecondFactorException;
 use App\Security\Exception\SecondFactorRequiredException;
@@ -60,6 +61,15 @@ final readonly class LoginService
         // Un compte désactivé répond comme un mauvais mot de passe (après le même calcul) : rien ne dit qu'il existe.
         if ($user->isDisabled()) {
             throw InvalidCredentialsException::create();
+        }
+
+        // Un compte refusé n'existe plus pour son demandeur : même réponse qu'un compte inconnu.
+        if ($user->isRejected()) {
+            throw InvalidCredentialsException::create();
+        }
+
+        if ($user->isPending()) {
+            throw AccountPendingException::create();
         }
 
         if ($user->isTotpEnabled() && '' === trim($secondFactor ?? '')) {

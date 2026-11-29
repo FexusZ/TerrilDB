@@ -13,8 +13,11 @@ use App\Http\Web\Security\LockoutOutcome;
 use App\Http\Web\Security\LoginThrottle;
 use App\Invitation\InvitationService;
 use App\Repository\UserRepository;
+use App\Security\AccountRequestIntake;
+use App\Security\Exception\AccountPendingException;
 use App\Security\Exception\InvalidSecondFactorException;
 use App\Security\Exception\LoginFailedException;
+use App\Security\Exception\RegistrationBlockedException;
 use App\Security\Exception\SecondFactorRequiredException;
 use App\Security\LoginService;
 use App\Security\UserRegistrar;
@@ -29,6 +32,7 @@ final readonly class AccountController
     public function __construct(
         private RegistrationPolicy $registration,
         private UserRegistrar $registrar,
+        private AccountRequestIntake $intake,
         private InvitationService $invitations,
         private LoginService $login,
         private LoginThrottle $throttle,
@@ -36,6 +40,7 @@ final readonly class AccountController
         private AuditLog $audit,
         private UserRepository $users,
         private RateLimiterFactoryInterface $loginNoticeLimiter,
+        private RateLimiterFactoryInterface $registrationRequestLimiter,
     ) {
     }
 
@@ -53,12 +58,41 @@ final readonly class AccountController
             $user = $this->invitations->register($invitation, $email, $username, $password);
         } elseif ($this->registration->isOpen()) {
             $user = $this->registrar->register($email, $username, $password);
+        } elseif ($this->registration->needsApproval()) {
+            return $this->requestAccount($request, $email, $username, $password);
         } else {
             return new JsonResponse(['error' => 'registration_closed'], Response::HTTP_FORBIDDEN);
         }
         $this->audit->record($this->session->auditContext($user), AuditAction::AccountRegistered, subject: $user->getId(), details: ['invited' => null !== $invitation]);
 
         return new JsonResponse(['user' => UserPresenter::present($user)], Response::HTTP_CREATED);
+    }
+
+    private function requestAccount(Request $request, string $email, string $username, #[\SensitiveParameter] string $password): JsonResponse
+    {
+        // Avant le plafond horaire : une adresse bloquée doit l'apprendre même après avoir épuisé ses essais.
+        try {
+            $this->intake->assertNotBlocked($request->getClientIp());
+        } catch (RegistrationBlockedException $blocked) {
+            // Une mention par minute et par adresse : un acharnement ne doit pas remplir le journal.
+            if ($this->loginNoticeLimiter->create('registration-blocked:'.$this->intake->origin($request->getClientIp()))->consume()->isAccepted()) {
+                $this->audit->record($this->session->auditContext(null), AuditAction::AccountBlocked, AuditOutcome::Refused);
+            }
+
+            throw $blocked;
+        }
+        $limit = $this->registrationRequestLimiter->create($request->getClientIp() ?? 'unknown')->consume();
+        if (!$limit->isAccepted()) {
+            throw new TooManyAttemptsException(max(1, $limit->getRetryAfter()->getTimestamp() - time()));
+        }
+
+        ['user' => $user, 'retry' => $retry, 'ignored' => $ignored] = $this->intake->submit($email, $username, $password, $request->getClientIp());
+        // Une redemande ignorée n'alerte personne ; une seule mention par minute et par compte dans le journal.
+        if (!$ignored || $this->loginNoticeLimiter->create('retry-ignored:'.$user->getId()->toRfc4122())->consume()->isAccepted()) {
+            $this->audit->record($this->session->auditContext($user), $ignored ? AuditAction::AccountRetryIgnored : ($retry ? AuditAction::AccountRetried : AuditAction::AccountRequested), $ignored ? AuditOutcome::Refused : AuditOutcome::Success, subject: $user->getId());
+        }
+
+        return new JsonResponse(['status' => 'pending'], Response::HTTP_ACCEPTED);
     }
 
     #[Route('/web/login', methods: ['POST'])]
@@ -85,7 +119,11 @@ final readonly class AccountController
         } catch (LoginFailedException $failure) {
             // Demander le code n'est pas un échec : c'est l'étape suivante de la connexion.
             if (!$failure instanceof SecondFactorRequiredException) {
-                $reason = $failure instanceof InvalidSecondFactorException ? 'invalid_second_factor' : 'invalid_credentials';
+                $reason = match (true) {
+                    $failure instanceof InvalidSecondFactorException => 'invalid_second_factor',
+                    $failure instanceof AccountPendingException => 'account_pending',
+                    default => 'invalid_credentials',
+                };
                 $this->audit->record($this->session->auditContext($this->users->findByLogin($login)), AuditAction::LoginFailure, AuditOutcome::Failed, details: ['reason' => $reason]);
                 $this->recordLockout($this->throttle->failed($request->getClientIp(), $login), $login);
             }

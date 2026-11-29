@@ -50,6 +50,12 @@ describe('error messages', () => {
     expect(message).toContain('administrateur')
   })
 
+  it('tells a person whose account is waiting that an administrator must accept it', () => {
+    const message = messageFor(new ApiError(403, 'account_pending'))
+    expect(message).toContain('administrateur')
+    expect(message).toContain('validation')
+  })
+
   it('says when a plan is not available for the engine', () => {
     expect(messageFor(new ApiError(501, 'plan_unavailable'))).toContain('plan')
   })

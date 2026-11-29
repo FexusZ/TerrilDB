@@ -15,6 +15,14 @@ enum AuditAction: string
     case AdminTokenRevoked = 'admin.token_revoked';
     /** Le jeton d'un AUTRE administrateur, révoqué après confirmation explicite : tracé à part. */
     case AdminAdministratorTokenRevoked = 'admin.administrator_token_revoked';
+    case AccountRequested = 'account.requested';
+    case AccountApproved = 'account.approved';
+    case AccountRejected = 'account.rejected';
+    case AccountDeleted = 'account.deleted';
+    case AccountEmailVerified = 'account.email_verified';
+    case AccountRetried = 'account.retried';
+    case AccountBlocked = 'account.blocked';
+    case AccountRetryIgnored = 'account.retry_ignored';
     case LoginSuccess = 'login.success';
     case LoginFailure = 'login.failure';
     case LoginThrottled = 'login.throttled';

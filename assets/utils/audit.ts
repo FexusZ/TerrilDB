@@ -55,6 +55,22 @@ export function describeEvent(entry: AuditEntry): string {
       return entry.outcome === 'success' ? 'Codes de récupération régénérés' : 'Régénération des codes de récupération refusée'
     case 'recovery.used':
       return 'Code de récupération utilisé'
+    case 'account.requested':
+      return 'Demande de compte déposée'
+    case 'account.approved':
+      return 'Demande de compte acceptée'
+    case 'account.rejected':
+      return 'Demande de compte refusée'
+    case 'account.email_verified':
+      return 'Adresse e-mail d’une demande confirmée'
+    case 'account.deleted':
+      return 'Demande de compte supprimée'
+    case 'account.retried':
+      return 'Nouvelle demande après un refus'
+    case 'account.retry_ignored':
+      return 'Redemande ignorée (limite de redemandes atteinte)'
+    case 'account.blocked':
+      return 'Demande de compte bloquée (trop de refus depuis cette adresse)'
     case 'connection.created':
       return `Connexion${quoted(details)} créée`
     case 'connection.updated':

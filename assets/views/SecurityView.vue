@@ -248,6 +248,14 @@ async function removePhrase(): Promise<void> {
       <p class="lede">Les jetons d’API de tous les comptes (révocation possible) et le journal de ce que les administrateurs ont fait.</p>
     </section>
 
+    <section v-if="session.user?.role === 'admin'" class="panel requests">
+      <div class="head">
+        <h2>Demandes de compte</h2>
+        <RouterLink class="more" :to="{ name: 'account-requests' }">Voir les demandes</RouterLink>
+      </div>
+      <p class="lede">Si l’installation accepte les demandes sans invitation, c’est ici que vous acceptez ou refusez chaque personne.</p>
+    </section>
+
     <section class="panel activity">
       <div class="head">
         <h2>Journal d’activité</h2>
