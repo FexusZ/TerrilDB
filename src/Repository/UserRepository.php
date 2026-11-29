@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
-use App\Entity\Role;
 use App\Entity\AccountStatus;
+use App\Entity\Role;
 use App\Entity\User;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -93,7 +93,7 @@ final class UserRepository extends ServiceEntityRepository
      */
     public function administratorEmails(): array
     {
-        return array_map(static fn (User $user): string => $user->getEmail(), $this->findBy(['role' => \App\Entity\Role::Admin, 'status' => AccountStatus::Active]));
+        return array_map(static fn (User $user): string => $user->getEmail(), $this->findBy(['role' => Role::Admin, 'status' => AccountStatus::Active]));
     }
 
     /**

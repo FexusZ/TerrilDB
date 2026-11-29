@@ -27,7 +27,7 @@ async function mountView(list: AccountRequestInfo[] | ApiError = [bob, carol]) {
   }
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: ['connections', 'security', 'login', 'account-requests'].map((name) => ({ path: `/${name}`, name, component: { template: '<p />' } })),
+    routes: ['connections', 'security', 'login', 'account-requests', 'workspace-home'].map((name) => ({ path: `/${name}`, name, component: { template: '<p />' } })),
   })
   await router.push('/account-requests')
   const wrapper = mount(AccountRequestsView, { global: { plugins: [pinia, router] }, attachTo: document.body })
