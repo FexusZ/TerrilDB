@@ -6,6 +6,7 @@ namespace App\Security;
 
 use App\Entity\User;
 use App\Invitation\Exception\NotAnAdministratorException;
+use App\Realtime\AdminRequestsFeed;
 use App\Repository\UserRepository;
 use App\Security\Exception\AccountRequestNotFoundException;
 use Symfony\Component\Uid\Uuid;
@@ -22,6 +23,7 @@ final readonly class AccountRequestService
         private UserRepository $users,
         private EmailVerification $verification,
         private AccountRequestMailer $mailer,
+        private AdminRequestsFeed $feed,
     ) {
     }
 
@@ -33,6 +35,7 @@ final readonly class AccountRequestService
     public function confirmEmail(#[\SensitiveParameter] string $token): User
     {
         $user = $this->verification->confirm($token);
+        $this->feed->changed();
         if ($user->isPending()) {
             $this->mailer->newRequest($this->users->administratorEmails(), $user->getUsername());
         }
@@ -69,6 +72,7 @@ final readonly class AccountRequestService
         $user = $this->find($admin, $id);
         $user->approve();
         $this->users->save($user);
+        $this->feed->changed();
 
         return $user;
     }
@@ -78,6 +82,7 @@ final readonly class AccountRequestService
         $user = $this->find($admin, $id);
         $user->reject($note);
         $this->users->save($user);
+        $this->feed->changed();
 
         return $user;
     }
@@ -86,6 +91,7 @@ final readonly class AccountRequestService
     {
         $user = $this->find($admin, $id);
         $this->users->remove($user);
+        $this->feed->changed();
 
         return $user;
     }
@@ -95,6 +101,7 @@ final readonly class AccountRequestService
         $user = $this->find($admin, $id);
         $user->dismissReattempts();
         $this->users->save($user);
+        $this->feed->changed();
 
         return $user;
     }

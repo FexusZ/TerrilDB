@@ -384,6 +384,25 @@ réglage avant la mise en service.
 Contrôle rapide après une installation : se connecter avec un mauvais mot de passe puis lire l'événement `login.failure` dans
 « Activité » : l'adresse doit être la vôtre, pas celle du proxy.
 
+## Temps réel (Mercure)
+
+La cloche des administrateurs se met à jour sans recharger la page grâce au hub Mercure **intégré à FrankenPHP** (déclaré dans
+`docker/prod/Caddyfile`, même adresse que l'application, `/.well-known/mercure` : aucun service de plus, aucune règle de
+sécurité du navigateur à ouvrir). Ce que ça demande :
+
+- `MERCURE_JWT_SECRET` dans `app.env` : `docker/prod/deploy.sh` l'ajoute tout seul au premier déploiement qui suit (jamais
+  réécrit). Sans cette clé, le hub refuse de démarrer.
+- `TERRILDB_PUBLIC_URL` (déjà fourni par `compose.prod.yaml`) : son adresse est l'« audience » des jetons, le hub la compare à
+  son identifiant. Une adresse différente côté application et côté hub = tous les abonnements refusés (401).
+- **nginx** : le bloc `location /.well-known/mercure` de `docker/prod/nginx.conf.template` (connexion longue,
+  `proxy_buffering off`). `setup-host.sh` ne réécrit pas un site nginx qui existe déjà : sur une installation ancienne,
+  **ajoutez ce bloc à la main** puis `sudo nginx -t && sudo systemctl reload nginx`. Sans lui, les événements ne passent que par
+  paquets : l'interface relit alors la cloche toutes les cinq minutes.
+- Seuls les administrateurs reçoivent un cookie d'abonnement (`GET /web/realtime`, HttpOnly, SameSite strict, limité à ce chemin, une heure) ; il
+  n'autorise que l'écoute d'un sujet privé, et les messages ne contiennent aucune donnée (« quelque chose a changé »).
+- HTTP simple (essai local, sans HTTPS) : le cookie préfixé `__Secure-` est refusé ; définir `MERCURE_COOKIE_NAME=mercure_access_token` dans l'environnement de l'application (lu par le hub ET par l'application). Jamais en production.
+- Désactivable : `TERRILDB_REALTIME=off` (c'est le défaut hors production). Le serveur de développement n'a pas de hub.
+
 ## Exploitation
 
 - Journaux : `docker compose -f compose.prod.yaml logs app` avec `TERRILDB_DEPLOY_DIR` et `TERRILDB_DOMAIN` exportés
