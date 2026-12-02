@@ -22,5 +22,18 @@
 		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 	}
 
+	# Hub Mercure intégré à FrankenPHP, même adresse que l'application (aucun service de plus, aucune règle CSP à ouvrir) :
+	# /.well-known/mercure. Seuls les abonnés munis du cookie signé par l'application (administrateurs) reçoivent quelque chose,
+	# rien d'anonyme. L'application publie sans HTTP (hub intégré) : pas de clé d'édition à distribuer.
+	mercure {
+		cookie_name {$MERCURE_COOKIE_NAME:__Secure-mercure_access_token}
+		resource_identifier {$TERRILDB_PUBLIC_URL}/.well-known/mercure
+		issuer terrildb {
+			subscriber {
+				jwt {env.MERCURE_JWT_SECRET} HS256
+			}
+		}
+	}
+
 	php_server
 }

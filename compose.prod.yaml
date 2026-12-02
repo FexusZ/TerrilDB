@@ -31,6 +31,9 @@ services:
       # Bastions SSH autorisés (« hôte » ou « hôte:port », virgules) : VIDE par défaut = tout refusé, le tunnel reste éteint.
       # Le conteneur `tunnel` lit la même valeur (docs/ssh-tunnel.md).
       TERRILDB_SSH_ALLOWED_BASTIONS: ${TERRILDB_SSH_ALLOWED_BASTIONS:-}
+      # Notifications en temps réel des administrateurs : hub Mercure intégré (docker/prod/Caddyfile), clé MERCURE_JWT_SECRET
+      # dans app.env (ajoutée par deploy.sh).
+      TERRILDB_REALTIME: "on"
     ports:
       # Local par défaut ; TERRILDB_BIND ouvre temporairement une adresse du réseau privé (création du premier compte).
       - "${TERRILDB_BIND:-127.0.0.1}:${TERRILDB_PORT:-8090}:8080"
