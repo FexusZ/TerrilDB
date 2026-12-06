@@ -78,6 +78,10 @@ unset TERRILDB_SSH_ALLOWED_BASTIONS
 set -a
 . "$dir/deploy.env"
 set +a
+case "${TERRILDB_PUBLIC_SCHEME:-https}" in
+    http|https) ;;
+    *) echo "TERRILDB_PUBLIC_SCHEME invalide : http ou https (défaut https)." >&2; exit 2 ;;
+esac
 
 tag="$(git rev-parse --short=12 HEAD 2>/dev/null || date +%Y%m%d%H%M%S)"
 previous="$(cat "$dir/current-tag" 2>/dev/null || true)"

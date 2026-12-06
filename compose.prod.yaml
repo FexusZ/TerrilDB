@@ -19,7 +19,8 @@ services:
     environment:
       APP_ENV: prod
       TERRILDB_ALLOWED_HOSTS: ${TERRILDB_DOMAIN:?}
-      TERRILDB_PUBLIC_URL: https://${TERRILDB_DOMAIN:?}
+      # Schéma de l'installation : https par défaut ; http seulement pour une installation sans TLS (TERRILDB_PUBLIC_SCHEME dans deploy.env).
+      TERRILDB_PUBLIC_URL: ${TERRILDB_PUBLIC_SCHEME:-https}://${TERRILDB_DOMAIN:?}
       # Le reverse proxy de l'hôte arrive depuis le réseau Docker : sans lui, toutes les adresses clientes seraient
       # la sienne (et les plafonds de tentatives, partagés).
       SYMFONY_TRUSTED_PROXIES: private_ranges
