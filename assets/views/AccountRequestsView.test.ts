@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { ApiError, api } from '../api/client'
 import type { AccountRequestInfo } from '../api/types'
+import { useRealtimeStore } from '../stores/realtime'
 import { useSessionStore } from '../stores/session'
 import AccountRequestsView from './AccountRequestsView.vue'
 
@@ -255,6 +256,18 @@ describe('AccountRequestsView', () => {
     await flushPromises()
 
     expect(mocked).toHaveBeenLastCalledWith('POST', '/web/account-requests/r4/approve')
+    wrapper.unmount()
+  })
+
+  it('rereads the list by itself when the server announces a change', async () => {
+    const wrapper = await mountView([bob])
+    mocked.mockResolvedValueOnce({ requests: [bob, carol] })
+
+    useRealtimeStore().changes++
+    await flushPromises()
+
+    expect(mocked).toHaveBeenLastCalledWith('GET', '/web/account-requests')
+    expect(wrapper.findAll('li.request')).toHaveLength(2)
     wrapper.unmount()
   })
 })

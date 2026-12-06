@@ -31,6 +31,13 @@ if [ ! -e "$dir/db.env" ]; then
     echo "Secrets générés dans $dir"
 fi
 
+# Clé du hub temps réel (signature du cookie d'abonnement des administrateurs) : ajoutée une fois aux installations qui existaient
+# avant, jamais réécrite. Sans elle le hub refuserait de démarrer.
+if ! grep -q '^MERCURE_JWT_SECRET=.\+' "$dir/app.env"; then
+    printf 'MERCURE_JWT_SECRET=%s\n' "$(secret)" >> "$dir/app.env"
+    echo "Clé du temps réel ajoutée à $dir/app.env"
+fi
+
 # Réglages propres à l'installation (domaine, port local) : fournis par l'environnement, puis conservés.
 if [ -n "${TERRILDB_DOMAIN:-}" ]; then
     # Le domaine finit dans un fichier lu par le shell : un seul mot de caractères de nom d'hôte, jamais de saut de ligne ;
@@ -71,6 +78,10 @@ unset TERRILDB_SSH_ALLOWED_BASTIONS
 set -a
 . "$dir/deploy.env"
 set +a
+case "${TERRILDB_PUBLIC_SCHEME:-https}" in
+    http|https) ;;
+    *) echo "TERRILDB_PUBLIC_SCHEME invalide : http ou https (défaut https)." >&2; exit 2 ;;
+esac
 
 tag="$(git rev-parse --short=12 HEAD 2>/dev/null || date +%Y%m%d%H%M%S)"
 previous="$(cat "$dir/current-tag" 2>/dev/null || true)"

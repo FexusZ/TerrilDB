@@ -7,6 +7,21 @@ server {
     client_max_body_size 2m;
     add_header Strict-Transport-Security "max-age=31536000" always;
 
+    # Flux temps réel (Mercure, hub intégré à l'application) : connexion longue, SANS mise en mémoire tampon, sinon les
+    # événements n'arrivent que par paquets. Sans ce bloc l'interface fonctionne quand même (relecture périodique).
+    location /.well-known/mercure {
+        proxy_pass         http://127.0.0.1:__PORT__;
+        proxy_http_version 1.1;
+        proxy_set_header   Host $host;
+        proxy_set_header   Connection "";
+        proxy_set_header   X-Real-IP $remote_addr;
+        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+        proxy_buffering    off;
+        proxy_cache        off;
+        proxy_read_timeout 1h;
+    }
+
     location / {
         proxy_pass         http://127.0.0.1:__PORT__;
         proxy_http_version 1.1;
