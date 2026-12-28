@@ -209,6 +209,7 @@ redémarrage du conteneur concerné (`docker compose -f compose.prod.yaml up -d 
 | `TERRILDB_MAIL_FROM` | vide | expéditeur des invitations ; l'envoi n'est actif que si `MAILER_DSN` est aussi renseigné (`TERRILDB_PUBLIC_URL` est toujours posée par compose) | `app.env` |
 | `MAILER_DSN` | `null://null` (rien n'est envoyé) | transport `symfony/mailer` | `app.env` |
 | `TERRILDB_DOMAIN` | aucun (obligatoire) | nom public ; secret GitHub `TERRILDB_DOMAIN`, mis à jour dans `deploy.env` à chaque déploiement ; compose en tire `TERRILDB_ALLOWED_HOSTS` et `TERRILDB_PUBLIC_URL` | secret GitHub, puis `deploy.env` |
+| `TERRILDB_PUBLIC_SCHEME` | `https` | `http` pour une installation sans TLS : schéma de `TERRILDB_PUBLIC_URL` (liens d'invitation, hub temps réel, nom du cookie d'abonnement) | `deploy.env` (conservé) |
 | `TERRILDB_PORT` | `8090` | port local publié (nginx y pointe) | `deploy.env` (conservé, voir ci-dessous) |
 | `TERRILDB_BIND` | `127.0.0.1` | adresse d'écoute ; autre chose que la boucle locale = quelques minutes, pour créer le premier compte | `deploy.env` |
 | `TERRILDB_PROXY_TIMEOUT` | `120` (30 à 3600) | délai de nginx ET limite de durée d'une requête (moins 20 s) ; voir plus haut | `deploy.env` |
@@ -223,7 +224,7 @@ par écriture atomique ; `TERRILDB_PORT`, `TERRILDB_BIND`, `TERRILDB_PROXY_TIMEO
 
 Posées par `compose.prod.yaml` ou l'image : ne pas les mettre dans `app.env` (la section `environment:` de compose l'emporte sur
 `env_file`) : `APP_ENV=prod`, `TERRILDB_ALLOWED_HOSTS` (= le domaine ; noms acceptés par le point d'entrée MCP, séparés par des virgules ;
-défaut du code `localhost,127.0.0.1,[::1]`), `TERRILDB_PUBLIC_URL` (= `https://<domaine>`, base des liens d'invitation, jamais l'en-tête
+défaut du code `localhost,127.0.0.1,[::1]`), `TERRILDB_PUBLIC_URL` (= `https://<domaine>`, ou `http://` avec `TERRILDB_PUBLIC_SCHEME=http`, base des liens d'invitation, jamais l'en-tête
 `Host`), `SYMFONY_TRUSTED_PROXIES=private_ranges` (adresse cliente lue dans `X-Forwarded-For` du nginx de l'hôte, qui arrive d'un réseau privé),
 `SYMFONY_TRUSTED_HOSTS` (calculée par `entrypoint.sh` : les noms de `TERRILDB_ALLOWED_HOSTS`, `localhost` et `127.0.0.1`).
 `DEFAULT_URI` (`http://localhost`, `.env`) ne sert qu'aux URL générées en console : sans effet en production.
@@ -383,6 +384,25 @@ réglage avant la mise en service.
 
 Contrôle rapide après une installation : se connecter avec un mauvais mot de passe puis lire l'événement `login.failure` dans
 « Activité » : l'adresse doit être la vôtre, pas celle du proxy.
+
+## Temps réel (Mercure)
+
+La cloche des administrateurs se met à jour sans recharger la page grâce au hub Mercure **intégré à FrankenPHP** (déclaré dans
+`docker/prod/Caddyfile`, même adresse que l'application, `/.well-known/mercure` : aucun service de plus, aucune règle de
+sécurité du navigateur à ouvrir). Ce que ça demande :
+
+- `MERCURE_JWT_SECRET` dans `app.env` : `docker/prod/deploy.sh` l'ajoute tout seul au premier déploiement qui suit (jamais
+  réécrit). Sans cette clé, le hub refuse de démarrer.
+- `TERRILDB_PUBLIC_URL` (déjà fourni par `compose.prod.yaml`) : son adresse est l'« audience » des jetons, le hub la compare à
+  son identifiant. Une adresse différente côté application et côté hub = tous les abonnements refusés (401).
+- **nginx** : le bloc `location /.well-known/mercure` de `docker/prod/nginx.conf.template` (connexion longue,
+  `proxy_buffering off`). `setup-host.sh` ne réécrit pas un site nginx qui existe déjà : sur une installation ancienne,
+  **ajoutez ce bloc à la main** puis `sudo nginx -t && sudo systemctl reload nginx`. Sans lui, les événements ne passent que par
+  paquets : l'interface relit alors la cloche toutes les cinq minutes.
+- Seuls les administrateurs reçoivent un cookie d'abonnement (`GET /web/realtime`, HttpOnly, SameSite strict, limité à ce chemin, une heure) ; il
+  n'autorise que l'écoute d'un sujet privé, et les messages ne contiennent aucune donnée (« quelque chose a changé »).
+- HTTP ou HTTPS : le nom du cookie d'abonnement suit tout seul le schéma de l'adresse publique (`entrypoint.sh` : `__Secure-mercure_access_token` en HTTPS, `mercure_access_token` en HTTP, car les navigateurs refusent le préfixe `__Secure-` hors HTTPS). Une installation SANS TLS pose `TERRILDB_PUBLIC_SCHEME=http` dans `deploy.env` (défaut `https`, toute autre valeur est refusée par `deploy.sh`) ; sans cela l'adresse publique reste en `https://` et les liens d'invitation, le hub et le cookie seraient faux. Une valeur `MERCURE_COOKIE_NAME` posée dans l'environnement l'emporte.
+- Désactivable : `TERRILDB_REALTIME=off` (c'est le défaut hors production). Le serveur de développement n'a pas de hub.
 
 ## Exploitation
 

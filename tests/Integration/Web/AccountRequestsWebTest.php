@@ -12,6 +12,7 @@ final class AccountRequestsWebTest extends WebApiTestCase
 {
     protected function setUp(): void
     {
+        \App\Tests\Support\RecordingHub::reset();
         $this->setMode('approval');
         parent::setUp();
     }
@@ -462,11 +463,13 @@ final class AccountRequestsWebTest extends WebApiTestCase
         $this->setReattempts($id, 5);
         $this->call('POST', '/web/account-requests/'.$id.'/dismiss');
         $this->call('POST', '/web/logout');
+        \App\Tests\Support\RecordingHub::reset();
 
         $body = $this->request('bob');
 
         self::assertSame(202, $this->statusCode());
         self::assertSame(['status' => 'pending'], $body);
+        self::assertSame([], \App\Tests\Support\RecordingHub::$updates);
         $this->login('alice');
         $row = $this->row('bob');
         self::assertSame(5, $row['reattempts']);
@@ -583,5 +586,60 @@ final class AccountRequestsWebTest extends WebApiTestCase
 
         self::assertTrue($this->row('bob')['emailVerified']);
         self::assertSame(1, $this->counts()['pending']);
+    }
+
+    public function testEveryChangeToTheRequestsTellsTheAdministratorsInRealTime(): void
+    {
+        $this->seedAndLogin('alice');
+        $this->call('POST', '/web/logout');
+
+        $this->request('bob');
+        self::assertCount(1, \App\Tests\Support\RecordingHub::$updates, 'new request');
+
+        $this->login('alice');
+        $id = $this->idOfRequest('bob');
+        $this->call('POST', '/web/account-requests/'.$id.'/reject');
+        self::assertCount(2, \App\Tests\Support\RecordingHub::$updates, 'refusal');
+
+        $this->call('POST', '/web/logout');
+        $this->request('bob');
+        self::assertCount(3, \App\Tests\Support\RecordingHub::$updates, 'retry after refusal');
+
+        $this->login('alice');
+        $this->call('POST', '/web/account-requests/'.$id.'/dismiss');
+        self::assertCount(4, \App\Tests\Support\RecordingHub::$updates, 'dismissal');
+        $this->call('DELETE', '/web/account-requests/'.$id);
+        self::assertCount(5, \App\Tests\Support\RecordingHub::$updates, 'deletion');
+    }
+
+    public function testApprovingTellsTheOtherAdministratorsToo(): void
+    {
+        $id = $this->adminWithRequest();
+        \App\Tests\Support\RecordingHub::reset();
+
+        $this->call('POST', '/web/account-requests/'.$id.'/approve');
+
+        self::assertCount(1, \App\Tests\Support\RecordingHub::$updates);
+    }
+
+    public function testConfirmingAnAddressTellsTheAdministratorsToo(): void
+    {
+        $this->seedUser('alice');
+        $token = $this->unverifiedRequest('bob');
+        \App\Tests\Support\RecordingHub::reset();
+
+        $this->call('POST', '/web/verify-email', ['token' => $token]);
+
+        self::assertCount(1, \App\Tests\Support\RecordingHub::$updates);
+    }
+
+    public function testAHubThatIsDownDoesNotStopARequestFromBeingFiled(): void
+    {
+        $this->seedUser('alice');
+        \App\Tests\Support\RecordingHub::$failing = true;
+
+        $this->request('bob');
+
+        self::assertSame(202, $this->statusCode());
     }
 }

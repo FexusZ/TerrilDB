@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Security;
 
 use App\Entity\User;
+use App\Realtime\AdminRequestsFeed;
 use App\Repository\UserRepository;
 use App\Security\Exception\RegistrationBlockedException;
 
@@ -23,6 +24,7 @@ final readonly class AccountRequestIntake
         private UserRepository $users,
         private AccountRequestMailer $mailer,
         private EmailVerification $verification,
+        private AdminRequestsFeed $feed,
         private string $secret,
     ) {
     }
@@ -61,6 +63,7 @@ final readonly class AccountRequestIntake
         if (null !== $refused) {
             $refused->recordReattempt();
             $this->users->save($refused);
+            $this->feed->changed();
             $this->mailer->retryAfterRefusal($this->users->administratorEmails(), $refused->getUsername());
 
             return ['user' => $refused, 'retry' => true, 'ignored' => false];
@@ -68,6 +71,7 @@ final readonly class AccountRequestIntake
 
         $user = $this->registrar->requestAccess($email, $username, $password, $this->origin($address));
         if ($user->isPending()) {
+            $this->feed->changed();
             if ($this->mailer->isEnabled()) {
                 // Les administrateurs ne sont prévenus qu'une fois l'adresse confirmée (voir AccountRequestService::confirmEmail).
                 $this->mailer->verification($user->getEmail(), $user->getUsername(), $this->verification->issue($user));

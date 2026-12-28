@@ -81,3 +81,15 @@ SDK officiel `mcp/sdk` (0.10, expérimental : les révisions du protocole sont g
 réutilise `TargetSession`/`QueryService` (lecture seule sauf `execute_statement`) ; `McpSessionBinding` lie une session MCP au jeton qui l'a ouverte.
 Pas de flux serveur (GET → 405). Hôtes acceptés : `TERRILDB_ALLOWED_HOSTS`. Les arguments d'outil portent le nom exact du
 paramètre PHP (camelCase : `maxRows`, `timeoutMs`).
+
+## Temps réel (src/Realtime, Mercure)
+
+Notifications des administrateurs (cloche des demandes de compte). Hub Mercure INTÉGRÉ à FrankenPHP (`docker/prod/Caddyfile`, bloc `mercure`
+en mode moderne : `issuer terrildb { subscriber { jwt … } }`, `resource_identifier` = `TERRILDB_PUBLIC_URL` + `/.well-known/mercure`) ; `symfony/mercure-bundle`
+sans `url` : la publication passe par `mercure_publish()` en processus (aucune clé d'édition). Protocole 1.0 : cookie `__Secure-mercure_access_token`, jeton `at+jwt`
+dont l'audience est l'adresse publique, abonnement par `?match=<sujet>` (pas `topic`). `AdminRequestsFeed::changed()` publie un message PRIVÉ sans donnée
+(`{"type":"changed"}`) sur `/terrildb/admin/account-requests` ; un hub absent ou en panne est consigné, jamais fatal ; `TERRILDB_REALTIME=on|off`.
+`GET /web/realtime` (administrateurs, 403 sinon) pose le cookie d'abonnement et rend `{enabled, url, topic}`. Front : `stores/realtime.ts` (EventSource,
+`withCredentials`, nouvelle autorisation 30 s après une fermeture définitive), `App.vue` (démarre pour un administrateur, relecture lente de secours toutes les 5 min),
+`AccountRequestsView` relit la liste à chaque changement. La valeur de `public_url` est figée à la compilation du conteneur (réchauffé par `entrypoint.sh` avec l'environnement réel). Tests : `RecordingHub`
+(`tests/Support`, branché sur `AdminRequestsFeed` en environnement de test).

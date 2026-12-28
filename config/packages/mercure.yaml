@@ -1,0 +1,17 @@
+mercure:
+    hubs:
+        default:
+            # Pas d'« url » : les mises à jour passent par le hub intégré à FrankenPHP (aucune requête HTTP, aucun jeton d'édition).
+            # Le jeton ne sert qu'à signer le cookie d'abonnement des administrateurs (voir RealtimeController).
+            # Adresse absolue : elle devient l'audience (« aud ») du jeton, que le hub compare à son resource_identifier.
+            public_url: '%env(TERRILDB_PUBLIC_URL)%/.well-known/mercure'
+            # Préfixé « __Secure- » (HTTPS) par défaut ; MERCURE_COOKIE_NAME=mercure_access_token pour un essai en HTTP simple.
+            cookie_name: '%env(MERCURE_COOKIE_NAME)%'
+            jwt:
+                secret: '%env(MERCURE_JWT_SECRET)%'
+                subscribe: []
+                # Exigés par le protocole 1.0 (RFC 9068) ; l'émetteur est aussi déclaré au hub (docker/prod/Caddyfile).
+                claims:
+                    iss: terrildb
+                    sub: administrators
+                    client_id: terrildb-web

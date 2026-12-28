@@ -1,17 +1,19 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { api } from '../api/client'
 import { messageFor } from '../api/errors'
 import type { AccountRequestInfo } from '../api/types'
 import AppButton from '../components/AppButton.vue'
 import AppHeader from '../components/AppHeader.vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
+import { useRealtimeStore } from '../stores/realtime'
 import { useSessionStore } from '../stores/session'
 import { formatDate } from '../utils/format'
 
 const NOTE_MAX = 500
 
 const session = useSessionStore()
+const realtime = useRealtimeStore()
 const items = ref<AccountRequestInfo[]>([])
 const loaded = ref(false)
 const error = ref<string | null>(null)
@@ -35,7 +37,7 @@ function syncCounts(): void {
   session.requestCounts = { pending, reattempts, total: pending + reattempts }
 }
 
-onMounted(async () => {
+async function load(): Promise<void> {
   try {
     items.value = (await api<{ requests: AccountRequestInfo[] }>('GET', '/web/account-requests')).requests
     syncCounts()
@@ -44,7 +46,11 @@ onMounted(async () => {
   } finally {
     loaded.value = true
   }
-})
+}
+
+onMounted(load)
+// Une demande arrive ou un autre administrateur décide : la liste affichée se relit seule.
+watch(() => realtime.changes, () => void load())
 
 async function act(request: AccountRequestInfo, run: () => Promise<void>, apply: () => void): Promise<void> {
   error.value = null

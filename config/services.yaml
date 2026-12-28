@@ -32,6 +32,7 @@ parameters:
 
     env(TERRILDB_MAIL_FROM): ''
     env(TERRILDB_PUBLIC_URL): ''
+    env(MERCURE_COOKIE_NAME): '__Secure-mercure_access_token'
 
     # Grosse table : au-delà de ce nombre de lignes ESTIMÉES (jamais un COUNT), modifier la structure affiche un avertissement ;
     # au-delà du second seuil il faut en plus retaper le nom de la table. 0 désactive le seuil.
@@ -99,6 +100,10 @@ services:
         arguments:
             $from: '%env(TERRILDB_MAIL_FROM)%'
             $publicUrl: '%env(TERRILDB_PUBLIC_URL)%'
+
+    App\Realtime\AdminRequestsFeed:
+        arguments:
+            $enabled: '%env(bool:TERRILDB_REALTIME)%'
 
     App\Security\AccountRequestIntake:
         arguments:
@@ -174,3 +179,10 @@ when@test:
             arguments:
                 - '%kernel.cache_dir%/sessions'
                 - TERRILDB_SESSION
+        App\Tests\Support\RecordingHub: ~
+        # Les tests ne joignent aucun hub : les mises à jour sont gardées en mémoire.
+        App\Realtime\AdminRequestsFeed:
+            autowire: true
+            arguments:
+                $hub: '@App\Tests\Support\RecordingHub'
+                $enabled: '%env(bool:TERRILDB_REALTIME)%'
