@@ -37,6 +37,7 @@ l'arrivée d'un droit ne l'a pas (aucun élargissement implicite) et un jeton ne
 | GET | `/api/v1/connections/{id}/diagnostics/encryption` | (droit `diagnostic`) la connexion de TerrilDB vers la cible est-elle chiffrée (MySQL, MariaDB, PostgreSQL) |
 | GET | `/api/v1/connections/{id}/diagnostics/locks` | (droit `diagnostic`) transactions ouvertes et arbre « qui bloque qui », lecture seule |
 | GET | `/api/v1/connections/{id}/diagnostics/replication` | (droit `diagnostic`) état de la réplication du serveur : rôle, fils, retard, jeux reçu / appliqué, dernières erreurs, alertes ; lecture seule |
+| GET | `/api/v1/diagnostics/errant-transactions?source=&replica=` | (droit `diagnostic`) transactions exécutées par le réplica et inconnues de la source (errantes), et celles que le réplica n'a pas encore (retard) : GTID MySQL, positions MariaDB ; les deux connexions sont à vous, du même moteur, et listées dans le jeton ; lecture seule |
 | GET | `/api/v1/connections/{id}/diagnostics/queries?order=&limit=` | (droit `diagnostic`) les requêtes les plus coûteuses par empreinte, lecture seule |
 | GET | `/api/v1/connections/{id}/diagnostics/variables` | (droit `diagnostic`) variables de configuration, lecture seule : `q` (morceau de nom), `changed=1`, `limit` (1 à 500, 100 par défaut) |
 | GET | `/api/v1/connections/{id}/databases` | (droit `readSchema`) les bases du serveur que le compte voit : `default`, `databases[]` `{name, system}` ; bases du moteur masquées sauf `?system=1` |

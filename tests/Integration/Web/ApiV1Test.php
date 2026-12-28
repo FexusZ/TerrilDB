@@ -31,7 +31,7 @@ final class ApiV1Test extends WebApiTestCase
     /**
      * @param array<string, bool> $rights droits du jeton (writeData, writeSchema, createConnections)
      */
-    private function prepare(string $envVar = 'TARGET_POSTGRES_URL', int $lifetimeDays = 30, array $rights = []): \App\Entity\User
+    private function prepare(string $envVar = 'TARGET_POSTGRES_URL', int $lifetimeDays = 30, array $rights = [], bool $both = false): \App\Entity\User
     {
         $user = $this->seedAndLogin();
         $parameters = TargetDatabase::parameters($envVar);
@@ -39,7 +39,7 @@ final class ApiV1Test extends WebApiTestCase
         $this->connectionId = $this->idOf($this->call('POST', '/web/connections', $body)['connection']);
         $this->otherConnectionId = $this->idOf($this->call('POST', '/web/connections', ['name' => 'Other'] + $body)['connection']);
 
-        $created = $this->call('POST', '/web/tokens', ['name' => 'Assistant', 'connectionIds' => [$this->connectionId], 'lifetimeDays' => $lifetimeDays] + $this->legacyRights($rights));
+        $created = $this->call('POST', '/web/tokens', ['name' => 'Assistant', 'connectionIds' => $both ? [$this->connectionId, $this->otherConnectionId] : [$this->connectionId], 'lifetimeDays' => $lifetimeDays] + $this->legacyRights($rights));
         self::assertSame(201, $this->statusCode());
         self::assertIsString($created['token']);
         $this->token = $created['token'];
@@ -974,5 +974,61 @@ final class ApiV1Test extends WebApiTestCase
         $this->api('GET', '/api/v1/connections/'.$this->otherConnectionId.'/diagnostics/replication');
 
         self::assertSame(404, $this->statusCode());
+    }
+
+    public function testATokenWithoutTheDiagnosticRightCannotLookForErrantTransactions(): void
+    {
+        $this->prepare('TARGET_MYSQL_URL', rights: ['writeData' => true], both: true);
+
+        $body = $this->api('GET', '/api/v1/diagnostics/errant-transactions?source='.$this->connectionId.'&replica='.$this->otherConnectionId);
+
+        self::assertSame(403, $this->statusCode());
+        self::assertSame(['error' => 'permission_denied'], $body);
+    }
+
+    public function testErrantTransactionsAreReadForTwoConnectionsOfTheToken(): void
+    {
+        $user = $this->prepare('TARGET_MYSQL_URL', rights: ['diagnostic' => true], both: true);
+
+        $body = $this->api('GET', '/api/v1/diagnostics/errant-transactions?source='.$this->connectionId.'&replica='.$this->otherConnectionId);
+
+        self::assertSame(200, $this->statusCode());
+        // Les GTID des cibles habituelles sont éteints : l'état le dit, côté source en premier.
+        self::assertSame('disabled', self::arrayOf($body['status'])['availability']);
+        self::assertSame('source', $body['unavailableSide']);
+        self::assertFalse($body['hasErrant']);
+        $events = $this->auditEvents($user, 'diagnostic');
+        self::assertCount(1, $events);
+        self::assertSame('api', $events[0]->getActor()->value);
+        self::assertSame('errant_transactions', $events[0]->getDetails()['topic']);
+    }
+
+    public function testErrantTransactionsRefuseAConnectionOutsideTheTokenList(): void
+    {
+        $this->prepare('TARGET_MYSQL_URL', rights: ['diagnostic' => true]);
+
+        $this->api('GET', '/api/v1/diagnostics/errant-transactions?source='.$this->connectionId.'&replica='.$this->otherConnectionId);
+
+        self::assertSame(404, $this->statusCode());
+    }
+
+    public function testErrantTransactionsNeedTwoDifferentValidConnections(): void
+    {
+        $this->prepare('TARGET_MYSQL_URL', rights: ['diagnostic' => true], both: true);
+
+        $this->api('GET', '/api/v1/diagnostics/errant-transactions?source='.$this->connectionId.'&replica='.$this->connectionId);
+        self::assertSame(422, $this->statusCode());
+
+        $this->api('GET', '/api/v1/diagnostics/errant-transactions?source=nope&replica='.$this->connectionId);
+        self::assertSame(422, $this->statusCode());
+    }
+
+    public function testErrantTransactionsAreNotAvailableOnPostgreSql(): void
+    {
+        $this->prepare('TARGET_POSTGRES_URL', rights: ['diagnostic' => true], both: true);
+
+        $this->api('GET', '/api/v1/diagnostics/errant-transactions?source='.$this->connectionId.'&replica='.$this->otherConnectionId);
+
+        self::assertSame(501, $this->statusCode());
     }
 }

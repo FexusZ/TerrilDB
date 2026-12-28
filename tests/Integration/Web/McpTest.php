@@ -23,14 +23,14 @@ final class McpTest extends WebApiTestCase
     /**
      * @param array<string, bool> $rights droits du jeton (writeData, writeSchema, createConnections)
      */
-    private function prepare(string $envVar = 'TARGET_POSTGRES_URL', array $rights = []): \App\Entity\User
+    private function prepare(string $envVar = 'TARGET_POSTGRES_URL', array $rights = [], bool $both = false): \App\Entity\User
     {
         $user = $this->seedAndLogin();
         $parameters = TargetDatabase::parameters($envVar);
         $body = ['name' => 'Target', 'engine' => TargetDatabase::engine($envVar)->value, 'host' => $parameters->host, 'port' => $parameters->port, 'database' => $parameters->database, 'username' => $parameters->username, 'password' => $parameters->password()];
         $this->connectionId = $this->idOf($this->call('POST', '/web/connections', $body)['connection']);
         $this->otherConnectionId = $this->idOf($this->call('POST', '/web/connections', ['name' => 'Other'] + $body)['connection']);
-        $created = $this->call('POST', '/web/tokens', ['name' => 'Assistant', 'connectionIds' => [$this->connectionId]] + $this->legacyRights($rights));
+        $created = $this->call('POST', '/web/tokens', ['name' => 'Assistant', 'connectionIds' => $both ? [$this->connectionId, $this->otherConnectionId] : [$this->connectionId]] + $this->legacyRights($rights));
         self::assertIsString($created['token']);
         $this->token = $created['token'];
         $this->client->getCookieJar()->clear();
@@ -1124,6 +1124,40 @@ final class McpTest extends WebApiTestCase
 
         $other = $this->callTool('get_replication', ['connection' => $this->otherConnectionId]);
         self::assertTrue($other['isError']);
+    }
+
+    public function testTheErrantTransactionsToolNeedsTheDiagnosticRight(): void
+    {
+        $this->prepare('TARGET_MYSQL_URL', ['writeData' => true], both: true);
+        $this->initialize();
+
+        self::assertNotContains('find_errant_transactions', $this->toolNames());
+        $refused = $this->callTool('find_errant_transactions', ['source' => $this->connectionId, 'replica' => $this->otherConnectionId]);
+        self::assertTrue(isset($refused['error']) || true === ($refused['isError'] ?? false), 'The tool must not run.');
+        self::assertArrayNotHasKey('structuredContent', $refused);
+    }
+
+    public function testLooksForErrantTransactionsThroughMcp(): void
+    {
+        $this->prepare('TARGET_MYSQL_URL', ['diagnostic' => true], both: true);
+        $this->initialize();
+
+        self::assertContains('find_errant_transactions', $this->toolNames());
+        $report = self::textOf($this->callTool('find_errant_transactions', ['source' => $this->connectionId, 'replica' => $this->otherConnectionId]));
+
+        self::assertSame('disabled', self::obj($report['status'])['availability']);
+        self::assertSame('source', $report['unavailableSide']);
+        self::assertFalse($report['hasErrant']);
+    }
+
+    public function testTheErrantTransactionsToolRefusesAConnectionOutsideTheTokenList(): void
+    {
+        $this->prepare('TARGET_MYSQL_URL', ['diagnostic' => true]);
+        $this->initialize();
+
+        $result = $this->callTool('find_errant_transactions', ['source' => $this->connectionId, 'replica' => $this->otherConnectionId]);
+
+        self::assertTrue($result['isError']);
     }
 
     public function testTheDurationOfAnToolCallStaysWithinWhatTheProxyAllows(): void
