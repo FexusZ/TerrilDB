@@ -27,6 +27,7 @@ final readonly class ServerDiagnostics
         private ?LogDiagnostics $logs = null,
         private ?TabletDiagnostics $tablets = null,
         private ?MigrationDiagnostics $migrations = null,
+        private ?ErrantTransactionDiagnostics $errant = null,
         /** Pourquoi aucun thème n'est servi, quand le moteur le sait (code stable, ex. `vitess_tablet_scope`) ; sinon `not_supported`. */
         private ?string $unsupportedReason = null,
     ) {
@@ -86,6 +87,14 @@ final readonly class ServerDiagnostics
     public function replication(): ReplicationDiagnostics
     {
         return $this->replication ?? throw UnsupportedOperationException::for($this->engine, 'replication');
+    }
+
+    /**
+     * @throws UnsupportedOperationException
+     */
+    public function errantTransactions(): ErrantTransactionDiagnostics
+    {
+        return $this->errant ?? throw UnsupportedOperationException::for($this->engine, 'errant_transactions');
     }
 
     /**
