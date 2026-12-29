@@ -20,6 +20,8 @@ use App\Core\Diagnostics\Health\HealthSlots;
 use App\Core\Diagnostics\LockReport;
 use App\Core\Diagnostics\Log\ErrorLogReport;
 use App\Core\Diagnostics\Log\SlowQueryReport;
+use App\Core\Diagnostics\Replication\ErrantTransactionComparer;
+use App\Core\Diagnostics\Replication\ErrantTransactionReport;
 use App\Core\Diagnostics\Replication\ReplicationReport;
 use App\Core\Diagnostics\SessionReport;
 use App\Core\Diagnostics\VariableComparer;
@@ -62,6 +64,33 @@ final readonly class AuditedDiagnostics
         return $target->diagnostics()->capabilities(function (string $theme, DiagnosticsFailedException $failure): void {
             $this->logger->error('A diagnostics theme could not be checked.', ['theme' => $theme, 'reason' => ($failure->getPrevious() ?? $failure)::class]);
         });
+    }
+
+    /**
+     * Les transactions que le réplica a exécutées et que la source n'a pas (« errantes »), et celles qu'il n'a pas encore. Lecture des
+     * GTID exécutés de chaque serveur, rien d'autre ; le journal garde les deux connexions et des nombres, jamais un GTID.
+     *
+     * @throws InvalidVariableQueryException deux moteurs différents
+     * @throws DiagnosticsFailedException
+     */
+    public function errantTransactions(AuditContext $context, Uuid $sourceId, TargetConnection $source, Uuid $replicaId, TargetConnection $replica): ErrantTransactionReport
+    {
+        if ($source->engine !== $replica->engine) {
+            throw new InvalidVariableQueryException('Only two connections of the same engine can be compared.');
+        }
+        $base = ['topic' => 'errant_transactions', 'engine' => $source->engine->value, 'replica' => $replicaId->toRfc4122()];
+
+        try {
+            $report = ErrantTransactionComparer::compare($source->engine, $source->diagnostics()->errantTransactions()->executed(), $replica->diagnostics()->errantTransactions()->executed());
+        } catch (DiagnosticsFailedException $e) {
+            $this->audit->record($context, AuditAction::DiagnosticRead, AuditOutcome::Failed, $sourceId, $base);
+
+            throw $e;
+        }
+
+        $this->audit->record($context, AuditAction::DiagnosticRead, AuditOutcome::Success, $sourceId, $base + ['status' => $report->status->availability->value, 'errant' => $report->onlyOnReplicaCount, 'behind' => $report->onlyOnSourceCount]);
+
+        return $report;
     }
 
     /**

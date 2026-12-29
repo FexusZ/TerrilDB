@@ -27,6 +27,7 @@ use App\Core\Query\Script\ScriptOptions;
 use App\Entity\DatabaseConnection;
 use App\Http\Api\ApiRequestAccess;
 use App\Http\Json\BadRequestException;
+use App\Http\Json\ConnectionPair;
 use App\Http\Json\DiagnosticsPresenter;
 use App\Http\Json\ErrorMapper;
 use App\Http\Json\HealthInterval;
@@ -427,6 +428,19 @@ final readonly class McpTools
             $this->request->get()->requireDiagnostic();
 
             return DiagnosticsPresenter::replication($this->open($connection, fn (TargetConnection $target) => $this->diagnostics->replication($this->request->auditContext(AuditActor::Mcp), Uuid::fromString($connection), $target), null, null, $tablet), $this->masking->enabled);
+        });
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function findErrantTransactions(string $source, string $replica): array
+    {
+        return $this->guard(function () use ($source, $replica): array {
+            $this->request->get()->requireDiagnostic();
+            [$sourceId, $replicaId] = ConnectionPair::of($source, $replica);
+
+            return DiagnosticsPresenter::errantTransactions($this->open($source, fn (TargetConnection $s) => $this->open($replica, fn (TargetConnection $r) => $this->diagnostics->errantTransactions($this->request->auditContext(AuditActor::Mcp), $sourceId, $s, $replicaId, $r))));
         });
     }
 }

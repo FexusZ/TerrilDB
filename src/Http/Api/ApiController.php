@@ -23,6 +23,7 @@ use App\Core\Query\Script\ScriptOptions;
 use App\Entity\DatabaseConnection;
 use App\Http\Json\BadRequestException;
 use App\Http\Json\ConnectionInput;
+use App\Http\Json\ConnectionPair;
 use App\Http\Json\DiagnosticsPresenter;
 use App\Http\Json\DigestQueryParam;
 use App\Http\Json\HealthInterval;
@@ -458,5 +459,18 @@ final readonly class ApiController
         $report = $this->open($id, fn (TargetConnection $target) => $this->diagnostics->replication($this->request->auditContext(AuditActor::Api), Uuid::fromString($id), $target), null, null, DatabaseParam::tabletFromQuery($request));
 
         return new JsonResponse(DiagnosticsPresenter::replication($report, $this->masking->enabled));
+    }
+
+    /**
+     * Transactions errantes entre deux connexions du jeton, de même moteur : `source` et `replica`. Lecture seule, droit `diagnostic`.
+     */
+    #[Route('/api/v1/diagnostics/errant-transactions', methods: ['GET'])]
+    public function errantTransactions(Request $request): JsonResponse
+    {
+        $this->request->get()->requireDiagnostic();
+        [$source, $replica] = ConnectionPair::fromQuery($request);
+        $report = $this->open($source->toRfc4122(), fn (TargetConnection $s) => $this->open($replica->toRfc4122(), fn (TargetConnection $r) => $this->diagnostics->errantTransactions($this->request->auditContext(AuditActor::Api), $source, $s, $replica, $r)));
+
+        return new JsonResponse(DiagnosticsPresenter::errantTransactions($report));
     }
 }

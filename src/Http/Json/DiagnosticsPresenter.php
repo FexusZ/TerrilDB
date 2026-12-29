@@ -20,6 +20,7 @@ use App\Core\Diagnostics\Log\ErrorLogReport;
 use App\Core\Diagnostics\Log\SlowQuery;
 use App\Core\Diagnostics\Log\SlowQueryReport;
 use App\Core\Diagnostics\OpenTransaction;
+use App\Core\Diagnostics\Replication\ErrantTransactionReport;
 use App\Core\Diagnostics\Replication\ReplicaLink;
 use App\Core\Diagnostics\Replication\ReplicatedTable;
 use App\Core\Diagnostics\Replication\ReplicationAlert;
@@ -179,6 +180,26 @@ final class DiagnosticsPresenter
                 'suggestion' => $f->suggestion,
                 'explanation' => $f->rule->explanation(),
             ], $report->findings),
+        ];
+    }
+
+    /**
+     * Transactions errantes entre une source et un réplica : `onlyOnReplica` (le réplica les a, la source non : elles feraient diverger
+     * une bascule) et `onlyOnSource` (pas encore reçues ou appliquées : un retard). Des GTID, jamais une valeur de ligne.
+     *
+     * @return array<string, mixed>
+     */
+    public static function errantTransactions(ErrantTransactionReport $report): array
+    {
+        return [
+            'status' => self::status($report->status),
+            'unavailableSide' => $report->unavailableSide,
+            'hasErrant' => $report->hasErrant(),
+            'onlyOnReplica' => $report->onlyOnReplica,
+            'onlyOnReplicaCount' => $report->onlyOnReplicaCount,
+            'onlyOnSource' => $report->onlyOnSource,
+            'onlyOnSourceCount' => $report->onlyOnSourceCount,
+            'truncated' => $report->truncated,
         ];
     }
 

@@ -245,6 +245,13 @@ final readonly class McpServerFactory
                 inputSchema: ['type' => 'object', 'properties' => ['connection' => $connection, 'tablet' => ['type' => 'string', 'description' => 'Vitess : alias du tablet à lire (voir list_tablets) ; sans lui un vtgate ne se lit pas.']], 'required' => ['connection'], 'additionalProperties' => false],
             );
             $builder->addTool(
+                [$this->tools, 'findErrantTransactions'],
+                name: 'find_errant_transactions',
+                description: 'Compare les transactions exécutées par une source et par un réplica (MySQL avec GTID, MariaDB) et dit lesquelles sont « errantes » : exécutées par le réplica et inconnues de la source, ce qui ferait diverger une bascule. `onlyOnSource` est un simple retard (pas encore reçu ou appliqué). Les deux connexions doivent être de même moteur et listées dans le jeton. Lecture seule : seuls les GTID exécutés de chaque serveur sont lus, aucune instruction de réplication n’est envoyée. MariaDB : le nombre est une estimation par domaine. L’état dit si les GTID sont éteints, si le droit manque ou si le moteur n’a pas de GTID (PostgreSQL : 501).',
+                annotations: $readOnly,
+                inputSchema: ['type' => 'object', 'properties' => ['source' => ['type' => 'string', 'description' => 'Identifiant de la connexion vers la source.'], 'replica' => ['type' => 'string', 'description' => 'Identifiant de la connexion vers le réplica.']], 'required' => ['source', 'replica'], 'additionalProperties' => false],
+            );
+            $builder->addTool(
                 [$this->tools, 'serverHealth'],
                 name: 'server_health',
                 description: 'Mesure la santé du serveur de la connexion sur un intervalle : deux relevés de compteurs à `seconds` secondes d’écart (1 à 30, 5 par défaut ; l’appel dure autant), puis des taux par seconde et des repères (requêtes, connexions contre le plafond, échecs de connexion, lectures disque du cache, tables temporaires sur disque, attentes de verrous…). Les seuils sont des repères à valider, pas des verdicts ; une valeur nulle veut dire « inconnue » (compteur absent ou remis à zéro), pas zéro ; `discarded` signale un serveur redémarré entre les deux relevés. Lecture seule, rien n’est conservé.',

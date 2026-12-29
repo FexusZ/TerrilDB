@@ -10,6 +10,7 @@ use App\Core\Diagnostics\Masking;
 use App\Core\Diagnostics\Vitess\TabletSnapshot;
 use App\Core\Diagnostics\Vitess\VitessTablet;
 use App\Core\Driver\TargetConnection;
+use App\Http\Json\ConnectionPair;
 use App\Http\Json\DiagnosticsPresenter;
 use App\Http\Json\DigestQueryParam;
 use App\Http\Json\HealthInterval;
@@ -155,6 +156,19 @@ final readonly class DiagnosticsController
         $comparison = $this->targets->withSaved($idA, fn (TargetConnection $targetA) => $this->targets->withSaved($idB, fn (TargetConnection $targetB) => $this->diagnostics->compareVariables($this->session->auditContext(), $idA, $targetA, $idB, $targetB)));
 
         return new JsonResponse(DiagnosticsPresenter::comparison($comparison));
+    }
+
+    /**
+     * Transactions errantes entre deux connexions du demandeur, de même moteur : `source` et `replica` sont deux identifiants de
+     * connexion. Lecture seule.
+     */
+    #[Route('/web/diagnostics/errant-transactions', methods: ['GET'])]
+    public function errantTransactions(Request $request): JsonResponse
+    {
+        [$source, $replica] = ConnectionPair::fromQuery($request);
+        $report = $this->targets->withSaved($source, fn (TargetConnection $s) => $this->targets->withSaved($replica, fn (TargetConnection $r) => $this->diagnostics->errantTransactions($this->session->auditContext(), $source, $s, $replica, $r)));
+
+        return new JsonResponse(DiagnosticsPresenter::errantTransactions($report));
     }
 
     #[Route('/web/connections/{id}/diagnostics/accounts', requirements: self::ID, methods: ['GET'])]
